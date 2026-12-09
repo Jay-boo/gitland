@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { RepoManager } from '../git/repoManager';
 import { Repo } from '../git/repo';
@@ -6,6 +7,8 @@ import { getProvider } from '../providers';
 import { Provider, PullRequestDetails, ReviewVote } from '../providers/types';
 import { checkoutPullRequest } from '../commands/pullRequests';
 import { log } from '../log';
+import { prTour, TourResult } from '../tour/prTour';
+import { tourMarkdown } from '../tour/prTour.pure';
 import { errorMessage } from '../util';
 import { createPanel, webviewHtml, webviewOptions, pageIcon } from './webviewHtml';
 import { ComparePanel } from './comparePanel';
@@ -20,6 +23,8 @@ type Message =
   | { type: 'openUrl'; url: string }
   | { type: 'showCommit'; sha: string }
   | { type: 'showTicket'; id: string }
+  | { type: 'tour' | 'stopTour' | 'copyTour' }
+  | { type: 'tourAt'; path: string; start?: number; end?: number }
   | { type: 'vote'; vote: ReviewVote }
   | { type: 'requestReview' }
   | { type: 'comment'; text: string; threadId?: string }
@@ -31,6 +36,10 @@ type Message =
 /** A pull request in an editor tab: description, reviewers and votes, work items, commits, discussion. */
 export class PrPanel {
   private static readonly panels = new Map<string, PrPanel>();
+  /** The tour going on (stopped by a new one, Stop, or closing the tab), its run id, its last result. */
+  private touring?: vscode.CancellationTokenSource;
+  private tourRun = 0;
+  private tour?: TourResult & { head: string };
   private details?: PullRequestDetails;
   private readonly reviews = new ReviewSession((m) => this.post(m));
 
@@ -65,6 +74,7 @@ export class PrPanel {
       bodyClass: 'ticket-page',
       restore: { kind: 'pr', id },
     });
+    panel.onDidDispose(() => this.touring?.cancel());
     panel.webview.onDidReceiveMessage((m: Message) => this.onMessage(m));
     panel.onDidDispose(() => {
       this.reviews.stop();
@@ -102,6 +112,70 @@ export class PrPanel {
     } catch (e) {
       log.error(`Pull request ${this.id} failed to load`, e);
       this.post({ type: 'error', message: errorMessage(e) });
+    }
+  }
+
+  /**
+   * Tour of the pull request: the order to read its changes in, from the AI, over its branch as pushed.
+   * Each run has an id on its messages: the page drops those of a run it no longer shows.
+   */
+  private async startTour(repo: Repo, d: PullRequestDetails): Promise<void> {
+    this.touring?.cancel();
+    const cts = (this.touring = new vscode.CancellationTokenSource());
+    const run = ++this.tourRun;
+    this.post({ type: 'tourStart', run });
+    try {
+      const remote = (await repo.defaultRemote()) ?? 'origin';
+      await repo.exec(['fetch', remote, d.pr.sourceBranch, d.pr.targetBranch]).catch(() => undefined);
+      const head = `${remote}/${d.pr.sourceBranch}`;
+      if (!(await repo.exec(['rev-parse', '--verify', '--quiet', head]).catch(() => '')).trim()) {
+        throw new Error(`${d.pr.sourceBranch} is not on ${remote} (a pull request from a fork?): check it out first.`);
+      }
+      const update = (r: TourResult) => {
+        if (run === this.tourRun) {
+          this.tour = { ...r, head };
+        }
+        this.post({ type: 'tourUpdate', run, steps: r.steps, skipped: r.skipped });
+      };
+      const r = await prTour(repo, { base: `${remote}/${d.pr.targetBranch}`, head, title: d.pr.title, description: d.description }, update, cts.token);
+      if (run === this.tourRun) {
+        this.tour = { ...r, head };
+      }
+      this.post({ type: 'tourDone', run, steps: r.steps, skipped: r.skipped, stopped: cts.token.isCancellationRequested });
+    } catch (e) {
+      const msg = errorMessage(e);
+      this.post({ type: 'tourDone', run, error: /consent|permission|not allowed/i.test(msg) ? 'Allow Gitland to use the language model.' : msg });
+    } finally {
+      if (this.touring === cts) {
+        this.touring = undefined;
+      }
+      cts.dispose();
+    }
+  }
+
+  /** A step's location: the file's diff (merge base ↔ pull request), beside the page, at the lines. */
+  private async openTourAt(repo: Repo, rel: string, start?: number, end?: number): Promise<void> {
+    const t = this.tour!;
+    if (!t.files.includes(rel)) {
+      return;
+    }
+    const at = (p: string) => vscode.Uri.file(path.join(repo.root, p));
+    const from = Math.max(0, (start ?? 1) - 1);
+    const to = Math.max(from, (end ?? start ?? 1) - 1);
+    // To the start of the line after the range: its last line is selected too.
+    const options = { viewColumn: vscode.ViewColumn.Beside, preview: true, selection: new vscode.Range(from, 0, to + 1, 0) };
+    if (t.deleted.includes(rel)) {
+      // Gone in the pull request: its last version.
+      await vscode.window.showTextDocument(this.repos.toGitUri(at(rel), t.base), { ...options, selection: undefined });
+      return;
+    }
+    const old = t.renamed[rel] ?? rel;
+    const right = this.repos.toGitUri(at(rel), t.head);
+    const existed = await repo.exec(['cat-file', '-e', `${t.base}:${old}`]).then(() => true, () => false);
+    if (existed) {
+      await vscode.commands.executeCommand('vscode.diff', this.repos.toGitUri(at(old), t.base), right, `${rel} (pull request)`, options);
+    } else {
+      await vscode.window.showTextDocument(right, options);
     }
   }
 
@@ -283,6 +357,25 @@ export class PrPanel {
           return;
         case 'showTicket':
           await TicketPanel.show(this.context, this.repos, m.id);
+          return;
+        case 'tour':
+          if (d && repo) {
+            await this.startTour(repo, d);
+          }
+          return;
+        case 'stopTour':
+          this.touring?.cancel();
+          return;
+        case 'copyTour':
+          if (this.tour?.steps.length) {
+            await vscode.env.clipboard.writeText(tourMarkdown(this.tour.steps));
+            vscode.window.setStatusBarMessage('Gitland: tour copied as markdown', 2000);
+          }
+          return;
+        case 'tourAt':
+          if (repo && this.tour) {
+            await this.openTourAt(repo, m.path, m.start, m.end);
+          }
           return;
         case 'vote':
         case 'requestReview':

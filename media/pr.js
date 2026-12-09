@@ -26,6 +26,59 @@
 
   const CHECK = { succeeded: ['approved', 'pass-filled'], partial: ['task', 'warning'], failed: ['changes', 'error'], canceled: ['draft', 'circle-slash'], running: ['waiting', 'sync codicon-modifier-spin'], queued: ['draft', 'clock'] };
   let checks = /** @type {any[] | null} */ (null);
+  /** Tour of the pull request: null until run; `run` drops the messages of a run no longer shown. */
+  let tour = /** @type {{ running: boolean, steps: any[], skipped?: string[], error?: string, stopped?: boolean } | null} */ (null);
+  let tourRun = 0;
+  let tourStep = 0;
+
+  function locLabel(a) {
+    return a.start === undefined ? a.path : `${a.path}:${a.start}${a.end !== undefined && a.end !== a.start ? `-${a.end}` : ''}`;
+  }
+
+  /** The Tour section: the steps in reading order, each with why and where; Previous / Next walk them. */
+  function renderTour() {
+    const b = document.getElementById('btnTour');
+    if (b) {
+      const on = !!(tour && tour.running);
+      b.dataset.act = on ? 'stopTour' : 'tour';
+      b.innerHTML = on ? `${icon('debug-stop')}<span>Stop</span>` : `${icon('map')}<span>Tour</span>`;
+    }
+    const box = document.getElementById('tour');
+    if (!box) return;
+    box.hidden = !tour;
+    if (!tour) return;
+    const steps = tour.steps;
+    tourStep = Math.min(tourStep, Math.max(0, steps.length - 1));
+    const head = `<h3>Tour${steps.length ? ` <span class="n">${steps.length} step${steps.length > 1 ? 's' : ''}</span>` : ''}${
+      tour.running ? '' : `${steps.length ? `<button data-act="copyTour" title="Copy the tour as markdown, to paste in the description or a comment">${icon('copy')}Copy as markdown</button>` : ''}<button data-act="tour" title="Ask for the tour again">${icon('refresh')}Run again</button>`
+    }</h3>`;
+    if (!steps.length) {
+      box.innerHTML = head + (tour.error ? `<div class="tour-err">${icon('warning')}${esc(tour.error)}</div>` : tour.running ? `<div class="none">${icon('loading codicon-modifier-spin')} Reading the pull request…</div>` : '<div class="none">The AI gave no step.</div>');
+      return;
+    }
+    const list = steps
+      .map((st, i) => `<li class="tour-step${i === tourStep ? ' on' : ''}" data-step="${i}">
+  <div class="ts-head"><span class="ts-n">${i + 1}</span><b>${esc(st.title)}</b></div>
+  ${st.why ? `<div class="ts-why">${esc(st.why)}</div>` : ''}
+  ${st.at.length ? `<div class="ts-at">${st.at.map((a) => `<span class="link" data-tour-path="${esc(a.path)}"${a.start !== undefined ? ` data-start="${a.start}" data-end="${a.end ?? a.start}"` : ''} title="Open the diff at these lines">${icon('file')}${esc(locLabel(a))}</span>`).join('')}</div>` : ''}
+</li>`)
+      .join('');
+    const nav = tour.running
+      ? `<div class="none">${icon('loading codicon-modifier-spin')} Writing the tour…</div>`
+      : `<div class="tour-nav"><button data-tour-nav="-1"${tourStep === 0 ? ' disabled' : ''}>${icon('arrow-left')}Previous</button><span class="k">step ${tourStep + 1} of ${steps.length}</span><button data-tour-nav="1"${tourStep >= steps.length - 1 ? ' disabled' : ''}>Next${icon('arrow-right')}</button></div>`;
+    const err = tour.error ? `<div class="tour-err">${icon('warning')}${esc(tour.error)}</div>` : '';
+    const skipped = !tour.running && tour.skipped && tour.skipped.length ? `<div class="tour-skip">${icon('eye-closed')}Not shown to the AI (generated): ${tour.skipped.map(esc).join(', ')}</div>` : '';
+    box.innerHTML = `${head}<ol class="tour-steps">${list}</ol>${err}${nav}${skipped}`;
+  }
+
+  /** Shows step i and opens its first location. */
+  function goStep(i) {
+    if (!tour || !tour.steps[i]) return;
+    tourStep = i;
+    renderTour();
+    const a = tour.steps[i].at[0];
+    if (a) vscode.postMessage({ type: 'tourAt', path: a.path, start: a.start, end: a.end });
+  }
   let last = /** @type {any} */ (null);
 
   function checksHtml() {
@@ -132,6 +185,7 @@
   ${can.update && /active|open/.test(d.status) && !p.isDraft ? `<button class="complete-btn" data-act="complete"${conflicts ? ' disabled title="Resolve the conflicts first"' : ''}>${icon('git-merge')}Complete…</button>` : ''}
   <button data-act="open">${icon('link-external')}Open in the browser</button>
   <button data-act="copy">${icon('copy')}Copy link</button>
+  <button id="btnTour" data-act="tour" title="Tour: the order to read the changes in, step by step, from the AI">${icon('map')}<span>Tour</span></button>
   <span class="grow"></span>
   ${can.update && /active|open/.test(d.status) ? `<button class="icon" data-act="abandon" title="Abandon the pull request">${icon('circle-slash')}</button>` : ''}
   <button class="icon" data-act="refresh" title="Refresh">${icon('refresh')}</button>
@@ -139,6 +193,7 @@
 ${reviewHtml(d, can)}
 <div class="t-grid">
   <div class="t-main">
+    <section id="tour" class="tour" aria-live="polite" hidden></section>
     ${d.description ? `<section class="rich">${markdown(d.description)}</section>` : '<section class="rich none">No description.</section>'}
     <section id="review" class="review" aria-live="polite" hidden></section>
     <section><h3>Discussion <span class="n">${threads.length}</span></h3>${discussion}</section>
@@ -146,10 +201,22 @@ ${reviewHtml(d, can)}
   <aside class="t-side">${side.join('')}</aside>
 </div>`;
     review.render();
+    renderTour();
   }
 
   page.addEventListener('click', (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
+    const loc = /** @type {HTMLElement | null} */ (t.closest('[data-tour-path]'));
+    if (loc) {
+      const li = /** @type {HTMLElement | null} */ (loc.closest('[data-step]'));
+      if (li) tourStep = Number(li.dataset.step);
+      renderTour();
+      return vscode.postMessage({ type: 'tourAt', path: loc.dataset.tourPath, start: loc.dataset.start ? Number(loc.dataset.start) : undefined, end: loc.dataset.end ? Number(loc.dataset.end) : undefined });
+    }
+    const nav = /** @type {HTMLElement | null} */ (t.closest('[data-tour-nav]'));
+    if (nav) return goStep(tourStep + Number(nav.dataset.tourNav));
+    const stepHead = /** @type {HTMLElement | null} */ (t.closest('.ts-head'));
+    if (stepHead) return goStep(Number(/** @type {HTMLElement} */ (stepHead.closest('[data-step]')).dataset.step));
     const vote = /** @type {HTMLElement | null} */ (t.closest('[data-vote]'));
     if (vote) return vscode.postMessage({ type: 'vote', vote: vote.dataset.vote });
     const reply = /** @type {HTMLElement | null} */ (t.closest('[data-reply]'));
@@ -186,6 +253,17 @@ ${reviewHtml(d, can)}
     if (m.type === 'details') {
       checks = checks && last && last.details.pr.id === m.details.pr.id ? checks : null;
       render(m);
+    } else if (m.type === 'tourStart') {
+      tourRun = m.run;
+      tourStep = 0;
+      tour = { running: true, steps: [] };
+      renderTour();
+    } else if (m.type === 'tourUpdate' || m.type === 'tourDone') {
+      if (m.run !== tourRun) return;
+      tour = m.type === 'tourUpdate'
+        ? { running: true, steps: m.steps, skipped: m.skipped }
+        : { running: false, steps: m.steps || (tour ? tour.steps : []), skipped: m.skipped, error: m.error };
+      renderTour();
     } else if (m.type === 'checks') {
       checks = m.runs;
       const el = document.getElementById('checks');
