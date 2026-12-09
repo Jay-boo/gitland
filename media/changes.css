@@ -159,7 +159,53 @@ body.is-generating .msgwrap::after {
 .ga button.icon:hover { color: var(--fg); border-color: var(--vscode-contrastActiveBorder, transparent); }
 .fa .codicon { font-size: 13px; }
 .ga .codicon { font-size: 12px; }
-.gb .file.st-D .name { text-decoration: line-through; color: var(--muted); }
+/* File names in their status colour, like VS Code's SCM view and explorer decorations. */
+.gb .file.st-M .name, .gb .file.st-T .name { color: var(--modified); }
+.gb .file.st-A .name, .gb .file.st-U .name { color: var(--added); }
+.gb .file.st-R .name, .gb .file.st-C .name { color: var(--renamed); }
+.gb .file.st-D .name { text-decoration: line-through; color: var(--deleted); }
+.gb .file[data-status="!"] .name { color: var(--deleted); }
+.gb .file.sel .name { color: inherit; }
+
+/* Tree: folders, then files, indented by depth (changes.js treeHtml). */
+/* A file name starts where a folder icon of the same depth would. */
+.gb.tree .file { padding-left: calc(21px + var(--depth, 0) * 12px); }
+/* No grey folder after the name in the tree: the name takes the room, so the status letter stays right-aligned. */
+.gb.tree .file .name { flex: 1 1 auto; min-width: 0; }
+.gb .folder { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px 0 calc(4px + var(--depth, 0) * 12px); border: 1px solid transparent; border-radius: 5px; cursor: pointer; white-space: nowrap; user-select: none; }
+.gb .folder:hover { background: var(--gl-hover); border-color: var(--vscode-contrastActiveBorder, transparent); }
+.gb .folder .codicon { flex: none; font-size: 13px; color: var(--gl-faint); }
+.gb .folder .codicon + .codicon { color: var(--gl-muted); }
+.gb .folder .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gl-muted); }
+.gb .folder:hover .name { color: var(--fg); }
+.gb .folder .n { margin-left: auto; padding-right: 4px; font-size: 11px; color: var(--gl-faint); }
+/* Lines added / removed under the folder, ending where the files' own counts end (before their status letter). */
+/* Share of the group's changed lines under the folder: where the work is, at a glance. */
+.gb .folder .churn { flex: none; display: inline-flex; width: 28px; height: 3px; margin-left: auto; border-radius: 2px; overflow: hidden; background: var(--vscode-tree-indentGuidesStroke, var(--gl-line)); }
+.gb .folder .churn i { display: block; height: 100%; }
+.gb .folder .churn .a { background: var(--added); }
+.gb .folder .churn .d { background: var(--deleted); }
+.gb .folder .churn + .delta { margin-left: 8px; }
+.gb .folder:has(.fa):hover .churn { display: none; }
+.gb .folder .delta { flex: none; display: inline-flex; gap: 5px; margin: 0 22px 0 auto; font-family: var(--mono); font-size: 10.5px; }
+/* Folder totals stay grey: the colours belong to the files. */
+.gb .folder .delta .plus, .gb .folder .delta .minus { color: var(--gl-faint); }
+.gb .folder .fa { display: none; margin-left: auto; }
+.gb .folder:hover .fa { display: inline-flex; }
+/* Hover: the actions take the place of the counts (folders of merge conflicts have no actions, they keep them). */
+.gb .folder:has(.fa):hover .n, .gb .folder:has(.fa):hover .delta { display: none; }
+/* Indent guides: one thin line per level, under each parent folder's chevron (VS Code's tree guides). */
+.gb.tree .file, .gb .folder { position: relative; }
+.gb.tree .file::before, .gb .folder::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 4px;
+  width: calc(var(--depth, 0) * 12px);
+  background: repeating-linear-gradient(to right, transparent 0 6px, var(--vscode-tree-indentGuidesStroke, var(--gl-line)) 6px 7px, transparent 7px 12px);
+  pointer-events: none;
+}
 
 .meta:has(#ticket[hidden]) { display: none; }
 .meta:has(#ticket[hidden]) + .row-options { margin-top: 6px; }

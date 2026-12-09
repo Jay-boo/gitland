@@ -1,6 +1,7 @@
 // @ts-check
 (function () {
   const { esc, icon, middleName } = /** @type {any} */ (window).gl;
+  const { buildTree, pathsUnder, outside, dirPaths } = /** @type {any} */ (window).glTree;
   // @ts-ignore
   const vscode = acquireVsCodeApi();
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -9,7 +10,9 @@
   const amendEl = /** @type {HTMLInputElement} */ ($('amend'));
   const groupsEl = $('groups');
   /** Persisted: draft message, collapsed groups, tree/list. */
-  const state = Object.assign({ draft: '', collapsed: {} }, vscode.getState() || {});
+  /** folders: collapsed folders of the tree, "group\npath". Tree or list comes from gitland.changes.viewMode. */
+  const state = Object.assign({ draft: '', collapsed: {}, folders: {} }, vscode.getState() || {});
+  const isTree = () => !data || data.viewMode !== 'list';
   const save = () => vscode.setState(state);
   const SYNC_IDS = ['btnSync', 'btnPush', 'btnPull', 'btnFetch'];
   /** @type {any} */
@@ -93,12 +96,60 @@
         : g.key === 'unstaged'
           ? `<button class="icon" data-act="discardAll" title="Discard all changes">${icon('discard')}</button><button class="icon" data-act="stageAll" title="Stage all">${icon('add')}</button>`
           : '';
+    const tree = isTree() ? buildTree(g.files) : null;
+    g.lines = st.add + st.del; // the folders' change bars are a share of the group's lines
+    // Tree with folders: one button folds every folder, or unfolds them all when they are all folded.
+    const dirs = tree ? dirPaths(tree) : [];
+    const anyOpen = dirs.some((d) => !state.folders[selKey(g.key, d)]);
+    const fold = dirs.length
+      ? `<button class="icon" data-act="${anyOpen ? 'foldAll' : 'unfoldAll'}" title="${anyOpen ? 'Collapse all folders' : 'Expand all folders'}">${icon(anyOpen ? 'collapse-all' : 'expand-all')}</button>`
+      : '';
+    const view = `${fold}<button class="icon" data-act="toggleTree" title="${isTree() ? 'View as list' : 'View as tree'}">${icon(isTree() ? 'list-flat' : 'list-tree')}</button>`;
     return `<div class="group ${g.key}${collapsed ? ' collapsed' : ''}${nSel ? ' has-sel' : ''}" data-group="${g.key}">
   <div class="gh" data-toggle="${g.key}">${icon(collapsed ? 'chevron-right' : 'chevron-down')}<span class="gt">${g.title}</span><span class="n">${g.files.length}</span>
     <span class="gs">${st.add ? `<span class="plus">+${st.add}</span>` : ''}${st.del ? `<span class="minus">−${st.del}</span>` : ''}</span>
-    <span class="grow"></span><span class="ga">${actions}</span></div>
-  <div class="gb">${g.files.map((f) => fileHtml(f, g)).join('')}</div>
+    <span class="grow"></span><span class="ga">${view}${actions}</span></div>
+  <div class="gb${isTree() ? " tree" : ""}">${tree ? treeHtml(tree, g, 0) : g.files.map((f) => fileHtml(f, g, 0)).join('')}</div>
 </div>`;
+  }
+
+  /** Folders (collapsible, with the group's actions for all their files), then files, indented by depth. */
+  function treeHtml(nodes, g, depth) {
+    return nodes
+      .map((n) => {
+        if (n.kind === 'file') return fileHtml(n.file, g, depth);
+        const shut = !!state.folders[selKey(g.key, n.path)];
+        const actions = g.key === 'staged'
+          ? `<button class="icon" data-act="unstageDir" title="Unstage the folder">${icon('remove')}</button>`
+          : g.key === 'unstaged'
+            ? `<button class="icon" data-act="discardDir" title="Discard the folder's changes">${icon('discard')}</button><button class="icon" data-act="stageDir" title="Stage the folder">${icon('add')}</button>`
+            : '';
+        const row = `<div class="folder" data-group="${g.key}" data-dir="${esc(n.path)}" style="--depth:${depth}" title="${esc(n.path)} — ${n.files} file${n.files > 1 ? 's' : ''}">${icon(shut ? 'chevron-right' : 'chevron-down')}${icon(shut ? 'folder' : 'folder-opened')}<span class="name">${esc(n.name)}</span>${n.added || n.deleted ? `${churnBar(n, g)}<span class="delta">${n.added ? `<span class="plus">+${n.added}</span>` : ''}${n.deleted ? `<span class="minus">−${n.deleted}</span>` : ''}</span>` : `<span class="n">${n.files}</span>`}${actions ? `<span class="fa">${actions}</span>` : ''}</div>`;
+        return shut ? row : row + treeHtml(n.children, g, depth + 1);
+      })
+      .join('');
+  }
+
+  /** A folder's share of the group's changed lines: a short track, filled green (added) then red (removed). */
+  function churnBar(n, g) {
+    if (!g.lines) return '';
+    const pct = (/** @type {number} */ v) => `${Math.max(v ? 4 : 0, Math.round((v / g.lines) * 100))}%`;
+    return `<span class="churn" title="${Math.round(((n.added + n.deleted) / g.lines) * 100)}% of the changed lines"><i class="a" style="width:${pct(n.added)}"></i><i class="d" style="width:${pct(n.deleted)}"></i></span>`;
+  }
+
+  /** The folder node of a group, found again by its path (the tree is rebuilt on each render). */
+  function findFolder(/** @type {string} */ group, /** @type {string} */ path) {
+    const g = data && data.status[group]; // group keys are the status lists: conflicts, staged, unstaged
+    const walk = (/** @type {any[]} */ nodes) => {
+      for (const n of nodes) {
+        if (n.kind !== 'dir') continue;
+        if (n.path === path) return n;
+        const hit = walk(n.children);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    return g ? walk(buildTree(g)) : null;
   }
 
   /** Banner of a merge / rebase / cherry-pick / revert in progress. */
@@ -124,7 +175,7 @@
 </div>`;
   }
 
-  function fileHtml(f, g) {
+  function fileHtml(f, g, depth) {
     const i = f.path.lastIndexOf('/');
     const name = f.path.slice(i + 1);
     const dir = i >= 0 ? f.path.slice(0, i) : '';
@@ -139,8 +190,8 @@
       : `<button class="icon" data-act="discard" title="Discard changes">${icon('discard')}</button><button class="icon" data-act="stage" title="Stage">${icon('add')}</button>`;
     const delta =
       f.added === undefined ? '' : `<span class="delta">${f.added ? `<span class="plus">+${f.added}</span>` : ''}${f.deleted ? `<span class="minus">−${f.deleted}</span>` : ''}</span>`;
-    return `<div class="file st-${f.status}${sel.has(selKey(g.key, f.path)) ? ' sel' : ''}" data-group="${g.key}" data-path="${esc(f.path)}" data-old="${esc(f.oldPath || '')}" data-status="${f.status}" data-staged="${g.staged ? 1 : 0}" title="${esc(f.path)} — ${STATUS[f.status] || f.status}${f.oldPath ? ` (from ${esc(f.oldPath)})` : ''}">
-  <span class="st ${f.status === '!' ? 'X' : f.status}">${f.status}</span><span class="name">${esc(name)}</span><span class="dir">${esc(dir)}</span>${delta}<span class="fa"><button class="icon" data-act="openFile" title="Open file (Alt+click the row)">${icon('go-to-file')}</button>${actions}</span></div>`;
+    return `<div class="file st-${f.status}${sel.has(selKey(g.key, f.path)) ? ' sel' : ''}" data-group="${g.key}" data-path="${esc(f.path)}" data-old="${esc(f.oldPath || '')}" data-status="${f.status}" data-staged="${g.staged ? 1 : 0}" style="--depth:${depth}" title="${esc(f.path)} — ${STATUS[f.status] || f.status}${f.oldPath ? ` (from ${esc(f.oldPath)})` : ''}">
+  <span class="st ${f.status === '!' ? 'X' : f.status}">${f.status}</span><span class="name">${esc(name)}</span>${isTree() ? '' : `<span class="dir">${esc(dir)}</span>`}${delta}<span class="fa"><button class="icon" data-act="openFile" title="Open file (Alt+click the row)">${icon('go-to-file')}</button>${actions}</span></div>`;
   }
 
   function updateCommitButton() {
@@ -318,8 +369,30 @@
       const act = /** @type {string} */ (btn.dataset.act);
       if (act.startsWith('op:')) return vscode.postMessage({ type: 'operation', action: act.slice(3) });
       if (act.startsWith('resolve:')) return vscode.postMessage({ type: 'resolve', path: file && file.dataset.path, side: act.slice(8) });
+      if (act === 'foldAll' || act === 'unfoldAll') {
+        const group = /** @type {HTMLElement} */ (btn.closest('[data-group]')).dataset.group || '';
+        const dirs = dirPaths(buildTree(data.status[group]));
+        for (const d of dirs) {
+          if (act === 'foldAll') {
+            state.folders[selKey(group, d)] = true;
+            sel = new Set(outside(sel, group, d));
+          } else delete state.folders[selKey(group, d)];
+        }
+        save();
+        return render();
+      }
       if (act.endsWith('All')) return vscode.postMessage({ type: act });
       if (act === 'clearSel') return clearSelection();
+      if (act === 'toggleTree') {
+        data.viewMode = isTree() ? 'list' : 'tree';
+        render();
+        return vscode.postMessage({ type: 'setViewMode', mode: data.viewMode });
+      }
+      if (act.endsWith('Dir')) {
+        const row = /** @type {HTMLElement} */ (btn.closest('.folder'));
+        const node = findFolder(row.dataset.group || '', row.dataset.dir || '');
+        return node && vscode.postMessage({ type: act.slice(0, -3), paths: pathsUnder(node) });
+      }
       if (act.endsWith('Sel')) {
         const group = /** @type {HTMLElement} */ (btn.closest('[data-group]')).dataset.group || '';
         const paths = selected(group);
@@ -333,6 +406,18 @@
       const paths = sel.has(selKey(group, path)) ? selected(group) : [path];
       if (paths.length > 1) clearSelection();
       return vscode.postMessage({ type: act, paths });
+    }
+    const folder = /** @type {HTMLElement | null} */ (t.closest('.folder'));
+    if (folder) {
+      const k = selKey(folder.dataset.group || '', folder.dataset.dir || '');
+      if (state.folders[k]) delete state.folders[k];
+      else {
+        state.folders[k] = true;
+        // Hidden files leave the selection: "Stage / Discard selected" only acts on what is visible.
+        sel = new Set(outside(sel, folder.dataset.group || '', folder.dataset.dir || ''));
+      }
+      save();
+      return render();
     }
     const toggle = /** @type {HTMLElement | null} */ (t.closest('[data-toggle]'));
     if (toggle) {

@@ -69,7 +69,7 @@ Above the file and each class/function: *Author, 3 days ago* (click → graph) a
 
 ## Changes
 
-Gitland sidebar → stage / unstage / discard files (hover buttons, double-click to stage), click a file for its diff. Commit box in the graph style: ✨ **generate the message with AI** from the diff (Copilot or any VS Code language model; follows your repo's style, adds the ticket; `Ctrl+Alt+G`; `gitland.changes.commitMessageInstructions` e.g. "Write in French"), subject length counter, the branch's ticket as a chip (click to add `AB#1234`), *Amend*, `Ctrl+Enter` to commit, `Ctrl+Shift+Enter` to commit & push. Ahead/behind with pull, push, sync and fetch.
+Gitland sidebar → stage / unstage / discard files (hover buttons, double-click to stage), click a file for its diff. Files are shown under collapsible folders with their lines added / removed (stage, unstage or discard a whole folder from its hover buttons; collapse or expand them all from the group header), or as a flat list: the list / tree button in the group header, or `gitland.changes.viewMode` (`tree` | `list`). Commit box in the graph style: ✨ **generate the message with AI** from the diff (Copilot or any VS Code language model; follows your repo's style, adds the ticket; `Ctrl+Alt+G`; `gitland.changes.commitMessageInstructions` e.g. "Write in French"), subject length counter, the branch's ticket as a chip (click to add `AB#1234`), *Amend*, `Ctrl+Enter` to commit, `Ctrl+Shift+Enter` to commit & push. Ahead/behind with pull, push, sync and fetch.
 
 ## My Tickets
 

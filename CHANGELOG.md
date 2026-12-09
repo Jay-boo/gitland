@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0
+
+- **Folder tree in the Changes view.** Changed files are grouped under collapsible folders, like a file explorer; a folder holding only one folder shows as one row (`src/kerwin_direct`).
+- Stage, unstage or discard a whole folder from its hover buttons; collapse or expand every folder from the group header.
+- Each folder shows its lines added / removed and a small bar with its share of the group's changes. Indent guides, and file names in their status colour.
+- Tree or flat list: `gitland.changes.viewMode` (`tree` by default), also switched by the button in the group header.
+
 ## 0.5.0
 
 - **Azure Boards on GitHub and GitLab.** A repository hosted on GitHub or GitLab can take its tickets from an Azure DevOps project: ⚙ **Ticket Sources…** → **Add a ticket source…**. Its work items show in My Tickets, *Start work*, the ticket tab and search.
