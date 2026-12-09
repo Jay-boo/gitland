@@ -19,15 +19,11 @@ jobs:
 
       - run: npm ci
 
-      - name: Verify tag matches package.json version
+      # The tag is the version: v0.5.0 publishes 0.5.0, whatever package.json says.
+      # (Run by hand, without a tag, it publishes the version in package.json.)
+      - name: Set version from tag
         if: github.event_name == 'push'
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package.json version $PKG_VERSION" >&2
-            exit 1
-          fi
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
 
       # npm test launches a real VS Code against a local workspace, so CI only builds.
       - run: npm run build
