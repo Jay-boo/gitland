@@ -91,7 +91,7 @@ Gitland sidebar → your tags, newest version first, with the commits and PRs ea
 
 ## Rebase, conflicts, cleanup, worktrees
 
-*Interactive rebase* (right-click a commit → *from here*, or the command): reorder by drag and drop, pick / reword (edit the message inline) / squash / fixup / edit / drop, with a warning when pushed commits get rewritten. A merge / rebase / cherry-pick in progress shows in the **Changes** view with *Continue / Skip / Abort*, and each conflicted file can keep a side, open the merge editor or be marked resolved. *Clean up branches* lists merged, gone (remote deleted) and stale branches, local and remote, to delete in bulk (main, dev, release/* and the current branch are protected). *Open in a new worktree* (right-click a branch) checks it out in its own folder and window.
+*Interactive rebase* (right-click a commit → *from here*, or the command): reorder by drag and drop, pick / reword (edit the message inline) / squash / fixup / edit / drop, with a warning when pushed commits get rewritten. ✨ **Tidy up with AI** proposes the clean-up: fixups into the commits they fix ("fix typo", "address review"), clearer messages for vague ones, each with its reason; check it, change it or *Reset*, then *Start rebase*. It never drops a commit. A merge / rebase / cherry-pick in progress shows in the **Changes** view with *Continue / Skip / Abort*, and each conflicted file can keep a side, open the merge editor or be marked resolved. *Clean up branches* lists merged, gone (remote deleted) and stale branches, local and remote, to delete in bulk (main, dev, release/* and the current branch are protected). *Open in a new worktree* (right-click a branch) checks it out in its own folder and window.
 
 ## CI & reviews
 

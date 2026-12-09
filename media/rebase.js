@@ -8,6 +8,9 @@
   let init = null;
   /** Steps in order (oldest first): { sha, short, message, action, edited } */
   let steps = /** @type {any[]} */ ([]);
+  /** Tidy up with AI: running, or what came back (an error). `tidyRun` drops the answer of a stopped run. */
+  let tidy = /** @type {{ running: boolean, error?: string, done?: boolean } | null} */ (null);
+  let tidyRun = 0;
   const ACTIONS = [
     ['pick', 'check', 'keep the commit'],
     ['reword', 'edit', 'keep it, change the message'],
@@ -32,7 +35,13 @@
   </div>
 </header>
 ${warn.map((w) => `<div class="rb-warn">${icon('warning')}<span>${w}</span></div>`).join('')}
-<div class="rb-help">${icon('info')} Oldest first. Drag the ${icon('gripper')} handle to reorder.</div>
+<div class="rb-help">${icon('info')} Oldest first. Drag the ${icon('gripper')} handle to reorder.<span class="grow"></span>${
+      tidy && tidy.running
+        ? `<span class="k">${icon('loading codicon-modifier-spin')} Reading the commits…</span><button data-act="stopTidy">${icon('debug-stop')}Stop</button>`
+        : `<button data-act="tidy"${steps.length < 2 ? ' disabled' : ''} title="The AI proposes fixups into the commits they fix and clearer messages. Nothing runs until Start rebase.">${icon('sparkle')}Tidy up with AI</button>`
+    }</div>
+${tidy && tidy.error ? `<div class="rb-warn">${icon('warning')}<span>${esc(tidy.error)}</span></div>` : ''}
+${tidy && tidy.done ? `<div class="rb-ai">${icon('sparkle')}<span>The AI's proposal: check it, change what you want, then Start rebase. <b>Reset</b> goes back to your commits as they are.</span></div>` : ''}
 <div id="steps">${steps
       .map(
         (s, i) => `<div class="rb-row a-${s.action}" draggable="true" data-i="${i}">
@@ -44,7 +53,7 @@ ${warn.map((w) => `<div class="rb-warn">${icon('warning')}<span>${w}</span></div
     s.action === 'reword'
       ? `<textarea data-msg="${i}" rows="${Math.min(8, Math.max(2, s.message.split('\n').length + 1))}">${esc(s.message)}</textarea>`
       : `<span class="s">${esc(s.message.split('\n')[0])}</span>`
-  }</div>
+  }${s.why ? `<span class="rb-why">${icon('sparkle')}${esc(s.why)}</span>` : ''}</div>
   ${s.pushed && pushedTouched ? `<span class="pushed" title="Already on ${esc(init.upstream)}: rewriting it needs a force push" aria-label="Already pushed: rewriting it needs a force push">${icon('cloud')}</span>` : ''}
 </div>`,
       )
@@ -66,7 +75,11 @@ ${warn.map((w) => `<div class="rb-warn">${icon('warning')}<span>${w}</span></div
       return render();
     }
     const act = /** @type {HTMLElement | null} */ (t.closest('[data-act]'));
+    if (act && (act.dataset.act === 'tidy' || act.dataset.act === 'stopTidy')) {
+      return vscode.postMessage({ type: act.dataset.act });
+    }
     if (act && act.dataset.act === 'reset') {
+      tidy = null;
       steps = init.commits.map((c) => ({ ...c, action: 'pick' }));
       return render();
     }
@@ -112,7 +125,21 @@ ${warn.map((w) => `<div class="rb-warn">${icon('warning')}<span>${w}</span></div
 
   window.addEventListener('message', (e) => {
     const m = e.data;
-    if (m.type === 'init') {
+    if (m.type === 'tidyStart') {
+      tidyRun = m.run;
+      tidy = { running: true };
+      render();
+    } else if (m.type === 'tidyDone') {
+      if (m.run !== tidyRun) return;
+      tidy = m.steps ? { running: false, done: true } : m.error ? { running: false, error: m.error } : null;
+      if (m.steps) {
+        steps = m.steps.map((st) => {
+          const c = init.commits.find((x) => x.sha === st.sha);
+          return { ...c, action: st.action, message: st.message || c.message, why: st.why };
+        });
+      }
+      render();
+    } else if (m.type === 'init') {
       init = m;
       steps = m.commits.map((c) => ({ ...c, action: 'pick' }));
       if (!steps.length) {
