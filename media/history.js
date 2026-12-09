@@ -30,7 +30,9 @@
       for (const m of text.matchAll(new RegExp(`(?<![\\w/-])(${alt || '(?!)'})-\\d+\\b`, 'g'))) if (!seen.has('t' + m[0])) seen.add('t' + m[0]), out.push(`<span class="hchip tk" data-url="${esc(`${L.ticketKeys[m[1]]}/browse/${m[0]}`)}">${icon('issues')}${esc(m[0])}</span>`);
       return out.join('');
     }
-    for (const m of text.matchAll(/(?:^|[\s(\[,;])(?:AB)?#(\d+)\b/g)) if (!seen.has('p' + m[1]) && !seen.has('t' + m[1])) seen.add('t' + m[1]), out.push(`<span class="hchip tk" data-url="${esc(L.ticket.replace('{id}', m[1]))}">${icon('issues')}${m[1]}</span>`);
+    // Azure Boards on GitHub / GitLab: only AB#12 is a work item (#12 is the host's).
+    const boards = L.ticketKind === 'azure';
+    for (const m of text.matchAll(boards ? /(?:^|[\s(\[,;])AB#(\d+)\b/g : /(?:^|[\s(\[,;])(?:AB)?#(\d+)\b/g)) if ((boards || !seen.has('p' + m[1])) && !seen.has('t' + m[1])) seen.add('t' + m[1]), out.push(`<span class="hchip tk" data-url="${esc(L.ticket.replace('{id}', m[1]))}">${icon('issues')}${m[1]}</span>`);
     return out.join('');
   }
 

@@ -10,7 +10,7 @@ export interface MessageLink {
 /**
  * Pull requests and work items / issues mentioned in a commit message:
  * "Merged PR 527", "Merge pull request 522 / #12", "(#12)" (GitHub), "!42" / "See merge request g/r!42" (GitLab),
- * "AB#1234", "#1234", or Jira keys "DATA-12" (configured projects only) when the tickets come from Jira.
+ * "AB#1234", "#1234" (only "AB#1234" for Azure Boards work items on GitHub / GitLab), or Jira keys "DATA-12" (configured projects only) when the tickets come from Jira.
  * Same rules as `linksIn` in media/graph.js.
  */
 export function findLinks(text: string, provider: Provider | undefined): MessageLink[] {
@@ -20,8 +20,8 @@ export function findLinks(text: string, provider: Provider | undefined): Message
   const out: MessageLink[] = [];
   const seen = new Set<string>();
   const add = (kind: MessageLink['kind'], id: string) => {
-    // GitHub issues and PRs share numbers; GitLab issues (#n) and MRs (!n) do not.
-    if (seen.has(kind + id) || (provider.kind !== 'gitlab' && seen.has('pr' + id))) {
+    // GitHub issues and PRs share numbers; GitLab issues (#n) and MRs (!n) do not, nor do Azure Boards work items (AB#n).
+    if (seen.has(kind + id) || (provider.kind !== 'gitlab' && provider.ticketKind !== 'azure' && seen.has('pr' + id))) {
       return;
     }
     seen.add(kind + id);
@@ -50,7 +50,9 @@ export function findLinks(text: string, provider: Provider | undefined): Message
     }
     return out;
   }
-  for (const m of text.matchAll(/(?:^|[\s([,;])(?:AB)?#(\d+)\b/g)) {
+  // Azure Boards on GitHub / GitLab: "#12" is the host's issue or PR, only "AB#12" is a work item.
+  const ticketRe = provider.ticketKind === 'azure' ? /(?:^|[\s([,;])AB#(\d+)\b/g : /(?:^|[\s([,;])(?:AB)?#(\d+)\b/g;
+  for (const m of text.matchAll(ticketRe)) {
     add('ticket', m[1]);
   }
   return out;

@@ -317,6 +317,8 @@ export class GraphController implements vscode.Disposable {
           ticket: provider.ticketUrl('{id}'),
           // Jira project key → site: keys like DATA-12 link to <site>/browse/DATA-12.
           ticketKeys: provider.ticketKeys,
+          // 'azure': Azure Boards work items on GitHub / GitLab, only AB#12 links to one (#12 is the host's).
+          ticketKind: provider.ticketKind,
         },
         commits: list.map((c, i) => ({
           sha: c.sha,

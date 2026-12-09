@@ -146,8 +146,11 @@ export interface Provider {
   commentTicket?(id: string, text: string, org?: string): Promise<void>;
   /** Where tickets are read from, for the Tickets view title (e.g. "Backlog"). */
   readonly ticketSourceLabel?: string;
-  /** Set when the tickets come from Jira instead of the code host (ids are keys like DATA-12). */
-  readonly ticketKind?: 'jira';
+  /**
+   * Set when the tickets come from another tracker than the code host: 'jira' (ids are keys like DATA-12),
+   * 'azure' (Azure DevOps work items on a GitHub / GitLab repository, referenced as AB#12).
+   */
+  readonly ticketKind?: 'jira' | 'azure';
   /** Jira project key → site, for the keys recognized in commit messages and links. */
   readonly ticketKeys?: Record<string, string>;
   listPullRequests(): Promise<PullRequest[]>;

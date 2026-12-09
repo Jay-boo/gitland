@@ -146,7 +146,7 @@ export class ComparePanel {
         viewed: this.viewed(),
         ...c,
         avatars,
-        links: provider && { kind: provider.kind, pr: provider.pullRequestUrl('{id}'), ticket: provider.ticketUrl('{id}'), ticketKeys: provider.ticketKeys },
+        links: provider && { kind: provider.kind, pr: provider.pullRequestUrl('{id}'), ticket: provider.ticketUrl('{id}'), ticketKeys: provider.ticketKeys, ticketKind: provider.ticketKind },
         release: this.view.release && this.view.release === this.to ? { tag: this.to, url: provider?.releaseUrl(this.to) } : undefined,
       });
     } catch (e) {

@@ -87,3 +87,63 @@ test('ticketsSignedIn: the tracker for an overlay, the host otherwise', async ()
   assert.strictEqual(await mod.exports.ticketsSignedIn(undefined), false);
   assert.strictEqual(await mod.exports.ticketsSignedIn({ isSignedIn: () => Promise.reject(new Error('x')) }), false);
 });
+
+// Azure Boards work items over a GitHub / GitLab host (tickets.sources with an Azure DevOps project).
+const boards = () => {
+  const { host } = fakes();
+  const tickets = {
+    ticketKind: 'azure',
+    ticketNoun: 'work item',
+    ticketSourceLabel: 'DataDemocratization/Data Team Backlog',
+    isSignedIn: async () => true,
+    listMyTickets: async () => [{ id: '1234' }],
+    ticketUrl: (id) => `https://dev.azure.com/org/Backlog/_workitems/edit/${id}`,
+  };
+  return { host, tickets };
+};
+
+test('Azure Boards: tickets come from Azure DevOps, no Jira keys', async () => {
+  const { host, tickets } = boards();
+  const o = new TicketOverlay(host, tickets);
+  assert.strictEqual(o.kind, 'github');
+  assert.strictEqual(o.ticketKind, 'azure');
+  assert.strictEqual(o.ticketKeys, undefined);
+  assert.strictEqual(o.ticketNoun, 'work item');
+  assert.deepStrictEqual(await o.listMyTickets(), [{ id: '1234' }]);
+  assert.strictEqual(o.ticketUrl('1234'), 'https://dev.azure.com/org/Backlog/_workitems/edit/1234');
+});
+
+test('Azure Boards: createPullRequest links the work items with AB# in the description, title untouched', async () => {
+  const { host, tickets } = boards();
+  await new TicketOverlay(host, tickets).createPullRequest({ source: 'b', target: 'main', title: 'Fix login', description: 'Body', draft: false, ticketIds: ['1234', '56'] });
+  assert.deepStrictEqual([host.created.title, host.created.ticketIds, host.created.description], ['Fix login', [], 'Body\n\nAB#1234\nAB#56']);
+});
+
+test('Azure Boards: createPullRequest does not repeat an AB# already in the description', async () => {
+  const { host, tickets } = boards();
+  await new TicketOverlay(host, tickets).createPullRequest({ source: 'b', target: 'main', title: 'x', description: 'Fixes AB#1234', draft: false, ticketIds: ['1234'] });
+  assert.strictEqual(host.created.description, 'Fixes AB#1234');
+  await new TicketOverlay(host, tickets).createPullRequest({ source: 'b', target: 'main', title: 'x', description: '', draft: false, ticketIds: ['7'] });
+  assert.strictEqual(host.created.description, 'AB#7');
+});
+
+test('Azure Boards: pull request work items are the AB# of its title and description, not #n', async () => {
+  const { host, tickets } = boards();
+  host.getPullRequestDetails = async () => ({ pr: { title: 'AB#1234 login' }, description: 'also AB#56, closes #4, AB#1234', workItems: [{ id: '4', url: 'x' }] });
+  const d = await new TicketOverlay(host, tickets).getPullRequestDetails('9');
+  assert.deepStrictEqual(d.workItems, [
+    { id: '1234', url: 'https://dev.azure.com/org/Backlog/_workitems/edit/1234' },
+    { id: '56', url: 'https://dev.azure.com/org/Backlog/_workitems/edit/56' },
+  ]);
+});
+
+test('createRelease is forwarded to the host (GitHub releases with Azure Boards / Jira tickets)', async () => {
+  const { host, tickets } = fakes();
+  host.createRelease = async (o) => ((host.released = o), 'https://github.com/o/r/releases/tag/1.0.0');
+  const o = new TicketOverlay(host, tickets);
+  assert.strictEqual(typeof o.createRelease, 'function');
+  assert.strictEqual(await o.createRelease({ tag: '1.0.0', name: '1.0.0', notes: 'n' }), 'https://github.com/o/r/releases/tag/1.0.0');
+  assert.strictEqual(host.released.tag, '1.0.0');
+  // A host without releases keeps it undefined, so the "Create release" toggle stays hidden.
+  assert.strictEqual(new TicketOverlay(fakes().host, tickets).createRelease, undefined);
+});

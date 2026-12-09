@@ -13,8 +13,9 @@ export function ticketIdFromBranch(branch: string): string | undefined {
  * Azure DevOps PR merge commits ("Related work items: #12, #34", "AB#12", "Merge feature/12-x into dev"),
  * so a dev → main pull request links every ticket merged into dev since the last release.
  * GitHub / GitLab: only closing keywords ("Fixes #12") and merged branch names; "#12" alone is often a PR.
+ * 'boards' (Azure Boards work items on GitHub / GitLab): only AB#12 and merged branch names, "#12" is the host's.
  */
-export function ticketIdsFromMessages(messages: string[], kind: 'azure' | 'github' | 'gitlab'): string[] {
+export function ticketIdsFromMessages(messages: string[], kind: 'azure' | 'github' | 'gitlab' | 'boards'): string[] {
   const ids = new Set<string>();
   const add = (id: string | undefined) => id && ids.add(String(Number(id)));
   for (const msg of messages) {
@@ -33,6 +34,9 @@ export function ticketIdsFromMessages(messages: string[], kind: 'azure' | 'githu
     }
     for (const m of msg.matchAll(/\bAB#(\d+)/g)) {
       add(m[1]);
+    }
+    if (kind === 'boards') {
+      continue;
     }
     const mention = kind === 'azure' ? /(?<![\w&#])#(\d+)\b/g : /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
     for (const m of msg.matchAll(mention)) {

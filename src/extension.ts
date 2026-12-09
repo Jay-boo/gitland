@@ -36,7 +36,7 @@ import { AzureDevOpsProvider, PAT_SECRET_KEY, patSecretKey, signInToAzureDevOps 
 import { GITHUB_SCOPES } from './providers/github';
 import { GitLabProvider, gitlabTokenKey, promptGitLabToken } from './providers/gitlab';
 import { normalizeHost } from './providers/gitlabMap.pure';
-import { hostOf } from './providers/ticketOverlay';
+import { hostOf, TicketOverlay } from './providers/ticketOverlay';
 import { jiraSites, jiraTokenKey, setJiraToken } from './providers/jira';
 import { AuthError } from './providers/types';
 import { initLog, log } from './log';
@@ -179,11 +179,15 @@ export function activate(context: vscode.ExtensionContext): void {
   /** A release in an editor tab: its notes, pull requests, commits and contributors. */
   const showRelease = (repo: Repo, tag: string) => ReleasePanel.show(context, repos, avatars, repo, tag);
 
-  /** Azure DevOps organization of the active repository, if any. */
+  /** Azure DevOps organization of the active repository, or of its Azure Boards tickets (GitHub / GitLab), if any. */
   const activeAzureOrg = async (): Promise<string | undefined> => {
     const repo = await repos.activeRepo();
-    const host = hostOf(repo && (await getProvider(repo, secrets)));
-    return host instanceof AzureDevOpsProvider ? host.organization : undefined;
+    const provider = repo && (await getProvider(repo, secrets));
+    const host = hostOf(provider);
+    if (host instanceof AzureDevOpsProvider) {
+      return host.organization;
+    }
+    return provider instanceof TicketOverlay && provider.tickets instanceof AzureDevOpsProvider ? provider.tickets.organization : undefined;
   };
   /** GitLab host of the active repository, if any. */
   const activeGitLabHost = async (): Promise<string | undefined> => {
@@ -440,7 +444,7 @@ export function activate(context: vscode.ExtensionContext): void {
     command('gitland.switchAzureAccount', async () => {
       const org = await activeAzureOrg();
       if (!org) {
-        vscode.window.showWarningMessage('Gitland: open a repository hosted on Azure DevOps first.');
+        vscode.window.showWarningMessage('Gitland: open a repository hosted on Azure DevOps, or with Azure DevOps ticket sources, first.');
         return;
       }
       const session = await signInToAzureDevOps(org, true);

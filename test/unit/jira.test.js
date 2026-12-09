@@ -165,3 +165,14 @@ test('closesHostWorkItems: only Azure DevOps with its own work items', () => {
   assert.strictEqual(closesHostWorkItems({ kind: 'azure', ticketKind: 'jira' }), false);
   assert.strictEqual(closesHostWorkItems({ kind: 'github' }), false);
 });
+
+test('Azure Boards tickets on GitHub / GitLab: AB# prefix, AB# mentions only, the host closes nothing', () => {
+  const boards = { kind: 'github', ticketKind: 'azure' };
+  assert.strictEqual(ticketPrefix(boards), 'AB#');
+  assert.strictEqual(ticketPrefix({ kind: 'gitlab', ticketKind: 'azure' }), 'AB#');
+  const re = new RegExp(mentionGrep('12', boards));
+  assert.ok(re.test('fix AB#12 now'));
+  assert.ok(!re.test('Merge pull request #12'));
+  assert.ok(!re.test('fix AB#123'));
+  assert.strictEqual(closesHostWorkItems(boards), false);
+});

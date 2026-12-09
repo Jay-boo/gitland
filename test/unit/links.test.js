@@ -55,3 +55,17 @@ test('Jira: a key and a PR with the same number are both linked', () => {
 test('Jira: a key inside a URL path is not linked twice', () => {
   assert.deepStrictEqual(findLinks('see https://acme.atlassian.net/browse/DATA-5', jira), []);
 });
+
+const boards = { ...github, ticketKind: 'azure', ticketUrl: (id) => `https://dev.azure.com/org/Backlog/_workitems/edit/${id}` };
+
+test('Azure Boards on GitHub: only AB#n is a work item, #n is not', () => {
+  assert.deepStrictEqual(findLinks('Fix login (#12)\n\nAB#1234, closes #7', boards), [
+    { kind: 'pr', id: '12', url: 'https://github.com/o/r/pull/12' },
+    { kind: 'ticket', id: '1234', url: 'https://dev.azure.com/org/Backlog/_workitems/edit/1234' },
+  ]);
+});
+
+test('Azure Boards on GitHub: a work item and a pull request with the same number are both linked', () => {
+  const l = findLinks('Fix (#12)\n\nAB#12', boards);
+  assert.deepStrictEqual(l.map((x) => x.kind + x.id).sort(), ['pr12', 'ticket12']);
+});

@@ -1,7 +1,7 @@
 import { jiraKeysIn } from './jiraMap.pure';
 import type { CreatePullRequestOptions, PullRequest, PullRequestDetails, Provider } from './types';
 
-/** What a ticket tracker that is not the code host (Jira) provides. */
+/** What a ticket tracker that is not the code host (Jira, or Azure Boards on GitHub / GitLab) provides. */
 export type TicketBackend = Pick<
   Provider,
   | 'ticketNoun' | 'ticketSourceLabel' | 'ticketKind' | 'ticketKeys' | 'isSignedIn' | 'listMyTickets' | 'searchTickets' | 'getTicket'
@@ -12,10 +12,10 @@ export type TicketBackend = Pick<
 const HOST = [
   'listPullRequests', 'getPullRequestDetails', 'pipelineRuns', 'rerunPipeline', 'cancelPipeline', 'pipelineJobs', 'pipelineLog',
   'votePullRequest', 'requestMyReview', 'commentPullRequest', 'resolveThread', 'updatePullRequest', 'avatarFor',
-  'commitUrl', 'branchUrl', 'pullRequestUrl', 'releaseUrl',
+  'commitUrl', 'branchUrl', 'pullRequestUrl', 'releaseUrl', 'createRelease',
 ] as const;
 
-/** Ticket members taken from the tracker, never from the host (no mixing of Jira and host tickets). */
+/** Ticket members taken from the tracker, never from the host (no mixing of the tracker's and the host's tickets). */
 const TICKETS = [
   'listMyTickets', 'searchTickets', 'getTicket', 'getTicketDetails', 'activateTicket', 'ticketStates', 'setTicketState',
   'assignTicketToMe', 'commentTicket', 'ticketUrl',
@@ -26,18 +26,33 @@ export function withKey(title: string, key: string | undefined): string {
   return !key || title.toLowerCase().includes(key.toLowerCase()) ? title : `${key}: ${title}`;
 }
 
+/** "Body\n\nAB#12\nAB#34": the Azure Boards app links a GitHub PR to the work items mentioned as AB#n. */
+export function withBoardsLinks(description: string, ids: string[]): string {
+  const missing = ids.filter((id) => !new RegExp(`\\bAB#${id}\\b`).test(description));
+  if (!missing.length) {
+    return description;
+  }
+  const links = missing.map((id) => `AB#${id}`).join('\n');
+  return description.trim() ? `${description.trimEnd()}\n\n${links}` : links;
+}
+
+/** Work item ids mentioned as AB#n, in order of first appearance. */
+function boardsIdsIn(text: string): string[] {
+  return [...new Set([...text.matchAll(/\bAB#(\d+)\b/g)].map((m) => m[1]))];
+}
+
 export interface TicketOverlay extends Provider {}
 
 /**
- * A code host whose tickets come from another tracker (Jira): pull requests, pipelines and URLs are the
- * host's, tickets are the tracker's.
+ * A code host whose tickets come from another tracker (Jira, or Azure Boards for a GitHub / GitLab
+ * repository): pull requests, pipelines and URLs are the host's, tickets are the tracker's.
  */
 export class TicketOverlay {
   readonly kind: Provider['kind'];
   readonly displayName: string;
   readonly ticketNoun: string;
   readonly ticketSourceLabel?: string;
-  readonly ticketKind?: 'jira';
+  readonly ticketKind?: 'jira' | 'azure';
   readonly ticketKeys?: Record<string, string>;
 
   constructor(readonly host: Provider, readonly tickets: TicketBackend) {
@@ -56,14 +71,21 @@ export class TicketOverlay {
     }
     const details = host.getPullRequestDetails?.bind(host);
     if (details) {
-      self.getPullRequestDetails = async (id: string) => this.withJiraWorkItems(await details(id));
+      self.getPullRequestDetails = async (id: string) => this.withTrackerWorkItems(await details(id));
     }
   }
 
-  /** A PR's tickets are the Jira keys of its title and description (the host's own work items do not apply). */
-  private withJiraWorkItems(d: PullRequestDetails): PullRequestDetails {
+  /**
+   * A PR's tickets are the tracker's ids in its title and description: Jira keys, or AB#n for Azure Boards
+   * (the host's own linked issues do not apply).
+   */
+  private withTrackerWorkItems(d: PullRequestDetails): PullRequestDetails {
+    const text = `${d.pr.title}\n${d.description ?? ''}`;
+    if (this.ticketKind === 'azure') {
+      return { ...d, workItems: boardsIdsIn(text).map((id) => ({ id, url: this.tickets.ticketUrl(id) })) };
+    }
     const keys = this.ticketKeys ?? {};
-    const ids = jiraKeysIn(`${d.pr.title}\n${d.description ?? ''}`, Object.keys(keys));
+    const ids = jiraKeysIn(text, Object.keys(keys));
     return { ...d, workItems: ids.map((id) => ({ id, url: `${keys[id.replace(/-\d+$/, '')]}/browse/${id}` })) };
   }
 
@@ -77,8 +99,14 @@ export class TicketOverlay {
     return this.tickets.isSignedIn();
   }
 
-  /** Ticket ids are not host work items: the first key goes into the title instead. */
+  /**
+   * Ticket ids are not host work items: Jira's first key goes into the title, Azure Boards work items
+   * into the description as AB#n.
+   */
   createPullRequest(o: CreatePullRequestOptions): Promise<PullRequest> {
+    if (this.ticketKind === 'azure') {
+      return this.host.createPullRequest({ ...o, ticketIds: [], description: withBoardsLinks(o.description, o.ticketIds) });
+    }
     return this.host.createPullRequest({ ...o, ticketIds: [], title: withKey(o.title, o.ticketIds[0]) });
   }
 }
@@ -88,7 +116,7 @@ export function hostOf<P extends Provider | undefined>(provider: P): P | Provide
   return provider instanceof TicketOverlay ? provider.host : provider;
 }
 
-/** Signed in to wherever the tickets come from (Jira for an overlay), without prompting. */
+/** Signed in to wherever the tickets come from (the tracker for an overlay), without prompting. */
 export async function ticketsSignedIn(provider: Provider | undefined): Promise<boolean> {
   if (!provider) {
     return false;

@@ -88,7 +88,7 @@
     const seen = new Set();
     const add = (kind, id) => {
       const key = kind + id;
-      if (seen.has(key) || (L.kind !== 'gitlab' && seen.has('pr' + id))) return;
+      if (seen.has(key) || (L.kind !== 'gitlab' && L.ticketKind !== 'azure' && seen.has('pr' + id))) return;
       seen.add(key);
       out.push({ kind, id, url: (kind === 'pr' ? L.pr : L.ticket).replace('{id}', id) });
     };
@@ -102,7 +102,9 @@
       }
       return out;
     }
-    for (const m of text.matchAll(/(?:^|[\s(\[,;])(?:AB)?#(\d+)\b/g)) add('ticket', m[1]);
+    // Azure Boards on GitHub / GitLab: only AB#12 is a work item (#12 is the host's). Same as src/links.ts.
+    const re = L.ticketKind === 'azure' ? /(?:^|[\s(\[,;])AB#(\d+)\b/g : /(?:^|[\s(\[,;])(?:AB)?#(\d+)\b/g;
+    for (const m of text.matchAll(re)) add('ticket', m[1]);
     return out;
   }
 
@@ -114,7 +116,7 @@
 
   function linkChips(links) {
     const kind = data.links && data.links.kind;
-    const noun = data.links && data.links.ticketKeys ? 'Jira' : kind === 'github' || kind === 'gitlab' ? 'Issue' : 'Work item';
+    const noun = data.links && data.links.ticketKeys ? 'Jira' : data.links && data.links.ticketKind !== 'azure' && (kind === 'github' || kind === 'gitlab') ? 'Issue' : 'Work item';
     return links
       .map((l) =>
         l.kind === 'pr'
@@ -140,7 +142,10 @@
           .replace(/(^|[\s(])(https:\/\/[^\s<)]+)/g, '$1<span class="md-link" data-url="$2">$2</span>')
           .replace(/(^|[\s(\[,;])((?:AB)?#(\d+))\b/g, (m, pre, label, id) => {
             const l = data && data.links;
-            return l && !l.ticketKeys ? `${pre}<span class="md-link" data-url="${esc(l.ticket.replace('{id}', id))}">${label}</span>` : m;
+            if (!l || l.ticketKeys) return m;
+            // Azure Boards on GitHub / GitLab: AB#12 is the work item, #12 the host's PR (GitHub redirects issues).
+            const url = l.ticketKind === 'azure' && !label.startsWith('AB') ? l.pr : l.ticket;
+            return `${pre}<span class="md-link" data-url="${esc(url.replace('{id}', id))}">${label}</span>`;
           })
           .replace(data && data.links && data.links.ticketKeys ? jiraKeyRe(data.links.ticketKeys) : /(?!)/g, (m, key) => `<span class="md-link" data-url="${esc(`${data.links.ticketKeys[key]}/browse/${m}`)}">${m}</span>`)
           .replace(/\b((?:Merged PR|Merge pull request) #?(\d+))/g, (m, label, id) => {

@@ -127,7 +127,7 @@ export class NewPrPanel {
     const bodies = await this.repo.exec(['log', '--format=%B%x1e', `${base}..HEAD`]).catch(() => '');
     const messages = bodies.split('\x1e').map((m) => m.trim()).filter(Boolean);
     const keys = Object.keys(this.provider.ticketKeys ?? {});
-    const ids = (keys.length ? jiraKeysIn(messages.join('\n'), keys) : ticketIdsFromMessages(messages, this.provider.kind))
+    const ids = (keys.length ? jiraKeysIn(messages.join('\n'), keys) : ticketIdsFromMessages(messages, this.provider.ticketKind === 'azure' ? 'boards' : this.provider.kind))
       .filter((id) => id !== branchTicket?.id)
       .slice(0, 50);
     const found = await Promise.all(
