@@ -17,6 +17,7 @@ import { TicketPanel } from './views/ticketPanel';
 import { ComparePanel } from './views/comparePanel';
 import { PrPanel } from './views/prPanel';
 import { NewPrPanel } from './views/newPrPanel';
+import { SplitPanel } from './split/splitPanel';
 import { ReleasesView } from './views/releasesView';
 import { ReleasePanel } from './views/releasePanel';
 import { PipelinesView } from './views/pipelinesView';
@@ -117,6 +118,10 @@ export function activate(context: vscode.ExtensionContext): void {
     'gitland.cleanup': async (r) => {
       const repo = await repoFor(r.repoRoot as string);
       return repo && CleanupPanel.show(context, repo);
+    },
+    'gitland.split': async (r) => {
+      const repo = await repoFor(r.repoRoot as string);
+      return repo && SplitPanel.show(context, repo);
     },
     'gitland.newPullRequest': async (r) => {
       const repo = await repoFor(r.repoRoot as string);
@@ -325,6 +330,12 @@ export function activate(context: vscode.ExtensionContext): void {
     command('gitland.tickets.copyId', (item: TicketItem) => vscode.env.clipboard.writeText(item.ticket.id)),
 
     command('gitland.prs.refresh', () => prs.refresh()),
+    command('gitland.changes.split', async () => {
+      const repo = await repoFor();
+      if (repo) {
+        SplitPanel.show(context, repo);
+      }
+    }),
     command('gitland.prs.create', async (repoRoot?: string) => {
       const repo = await repoFor(typeof repoRoot === 'string' ? repoRoot : undefined);
       if (repo) {

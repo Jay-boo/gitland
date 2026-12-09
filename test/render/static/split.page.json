@@ -1,0 +1,13 @@
+{
+ "title": "Split into commits",
+ "body": "<main id=\"page\"></main>",
+ "script": [
+  "split.js"
+ ],
+ "styles": [
+  "list.css",
+  "ticket.css",
+  "split.css"
+ ],
+ "bodyClass": "ticket-page"
+}

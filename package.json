@@ -60,7 +60,8 @@
     "onWebviewPanel:gitland.newPullRequest",
     "onWebviewPanel:gitland.newRelease",
     "onWebviewPanel:gitland.graph",
-    "onWebviewPanel:gitland.changes"
+    "onWebviewPanel:gitland.changes",
+    "onWebviewPanel:gitland.split"
   ],
   "extensionDependencies": [
     "vscode.git"
@@ -336,6 +337,12 @@
         "title": "Open Changes in Editor",
         "category": "Gitland",
         "icon": "$(link-external)"
+      },
+      {
+        "command": "gitland.changes.split",
+        "title": "Split into Commits…",
+        "category": "Gitland",
+        "icon": "$(sparkle)"
       }
     ],
     "viewsContainers": {
@@ -519,6 +526,11 @@
           "command": "gitland.showChangesInEditor",
           "when": "view == gitland.changesView || view == gitland.changesPanelView",
           "group": "navigation@7"
+        },
+        {
+          "command": "gitland.changes.split",
+          "when": "view == gitland.changesView || view == gitland.changesPanelView",
+          "group": "navigation@6"
         }
       ],
       "scm/title": [

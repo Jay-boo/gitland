@@ -71,6 +71,8 @@ Above the file and each class/function: *Author, 3 days ago* (click → graph) a
 
 Gitland sidebar → stage / unstage / discard files (hover buttons, double-click to stage), click a file for its diff. Files are shown under collapsible folders with their lines added / removed (stage, unstage or discard a whole folder from its hover buttons; collapse or expand them all from the group header), or as a flat list: the list / tree button in the group header, or `gitland.changes.viewMode` (`tree` | `list`). Commit box in the graph style: ✨ **generate the message with AI** from the diff (Copilot or any VS Code language model; follows your repo's style, adds the ticket; `Ctrl+Alt+G`; `gitland.changes.commitMessageInstructions` e.g. "Write in French"), subject length counter, the branch's ticket as a chip (click to add `AB#1234`), *Amend*, `Ctrl+Enter` to commit, `Ctrl+Shift+Enter` to commit & push. Ahead/behind with pull, push, sync and fetch.
 
+✨ **Split into commits…** (Changes view title bar): the changes, staged or not and new files included, cut into hunks; the AI groups them into a few commits in the order to make them, with their messages (repo style, the branch's ticket). Move a hunk to another commit, reorder, rename, or start from one commit per file; *Create N commits* commits them one after the other. Your files are not touched: what you leave out stays as changes.
+
 ## My Tickets
 
 ![My Tickets](../media/readme/tickets.gif)
@@ -79,7 +81,7 @@ Gitland activity bar → your open Azure Boards work items (or GitHub / GitLab i
 
 ## Pull Requests
 
-*Create Pull Request* opens a form: target branch, title, and the description pre-filled with **the repository's PR template** (`.azuredevops/` / `.github/pull_request_template.md`, read from the target branch). ✨ *Generate* writes the title and description with AI (Copilot or any VS Code language model) from the commits and the diff, **following the template** (sections filled in, checkboxes ticked only when they apply); preview the markdown, link the branch's ticket, create as draft. It pushes the branch and opens the new PR. The view lists PRs by *mine / to review / others* with their review state; click one to **see it in a tab** (description, reviewers and votes, work items, commits, discussion, *Checkout*, *Files changed*). The PR of your branch shows in the status bar.
+*Create Pull Request* opens a form: target branch, title, and the description pre-filled with **the repository's PR template** (`.azuredevops/` / `.github/pull_request_template.md`, read from the target branch). ✨ *Generate* writes the title and description with AI (Copilot or any VS Code language model) from the commits and the diff, **following the template** (sections filled in, checkboxes ticked only when they apply); preview the markdown, link the branch's ticket, create as draft. It pushes the branch and opens the new PR. The view lists PRs by *mine / to review / others* with their review state; click one to **see it in a tab** (description, reviewers and votes, work items, commits, discussion, *Checkout*, *Files changed*). **Tour**: the AI gives the order to read the pull request in, step by step (what to check, and the lines); click a step or *Next* for the diff at those lines, *Copy as markdown* to post it. The PR of your branch shows in the status bar.
 
 ## Releases
 
