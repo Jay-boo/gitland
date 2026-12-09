@@ -28,7 +28,8 @@ type Message =
   | { type: 'git'; action: 'push' | 'pull' | 'sync' | 'fetch' }
   | { type: 'operation'; action: 'continue' | 'abort' | 'skip' }
   | { type: 'resolve'; path: string; side: 'ours' | 'theirs' | 'mark' | 'editor' }
-  | { type: 'openUrl'; url: string };
+  | { type: 'openUrl'; url: string }
+  | { type: 'setViewMode'; mode: 'tree' | 'list' };
 
 /**
  * "Changes" view: stage, discard, commit and push like the built-in Source Control view,
@@ -66,6 +67,7 @@ export class ChangesView implements vscode.WebviewViewProvider, vscode.Disposabl
         }
       }),
       vscode.workspace.onDidSaveTextDocument(() => this.schedule()),
+      vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('gitland.changes.viewMode') && this.schedule()),
     );
   }
 
@@ -145,6 +147,7 @@ export class ChangesView implements vscode.WebviewViewProvider, vscode.Disposabl
         hooks,
         signing: { always: gpgsign === 'true', available: !!signingKey || gpgFormat === 'ssh' },
         busy: this.busy,
+        viewMode: config<string>('changes.viewMode', 'tree') === 'list' ? 'list' : 'tree',
       });
     } catch (e) {
       log.error('Changes: status failed', e);
@@ -268,6 +271,10 @@ export class ChangesView implements vscode.WebviewViewProvider, vscode.Disposabl
           break;
         case 'resolve':
           await this.resolve(repo, m.path, m.side);
+          break;
+        case 'setViewMode':
+          // The list / tree button writes the setting, so the Settings page and the view always agree.
+          await vscode.workspace.getConfiguration('gitland').update('changes.viewMode', m.mode, vscode.ConfigurationTarget.Global);
           break;
         case 'openUrl':
           await vscode.commands.executeCommand('gitland.openLink', m.url);
@@ -517,7 +524,7 @@ export class ChangesView implements vscode.WebviewViewProvider, vscode.Disposabl
       view: 'changes',
       title: 'Changes',
       body: CHANGES_BODY,
-      script: ['diffpreview.js', 'changes.js'],
+      script: ['diffpreview.js', 'changesTree.js', 'changes.js'],
       styles: ['list.css', 'changes.css'],
       bodyClass: inEditor ? 'changes in-editor' : 'changes',
       // Reopened after a window reload when it is an editor tab.

@@ -694,6 +694,19 @@
           "default": "changes",
           "description": "What clicking a file in the Changes view opens. Alt+click opens the other one."
         },
+        "gitland.changes.viewMode": {
+          "type": "string",
+          "enum": [
+            "tree",
+            "list"
+          ],
+          "enumDescriptions": [
+            "Files under collapsible folders.",
+            "A flat list of files, each with its folder."
+          ],
+          "default": "tree",
+          "description": "How the Changes view shows the files. The list / tree button in a group header switches it."
+        },
         "gitland.changes.commitMessageInstructions": {
           "type": "string",
           "default": "",
