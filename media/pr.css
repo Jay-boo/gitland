@@ -44,3 +44,23 @@
 .rb-bar button { height: 26px; }
 .check .k { font-size: 11px; color: var(--faint); }
 .link-row .glyph { flex: none !important; }
+
+/* Tour: the order to read the pull request in. */
+.tour { margin: 0 0 18px; }
+.tour h3 { display: flex; align-items: center; gap: 6px; }
+.tour h3 button { margin-left: auto; }
+.tour h3 button + button { margin-left: 0; }
+.tour-steps { list-style: none; margin: 0; padding: 0; counter-reset: none; }
+.tour-step { position: relative; padding: 6px 0 8px 30px; border-left: 1px solid var(--gl-dash); margin-left: 10px; }
+.tour-step:last-child { border-left-color: transparent; }
+.ts-head { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.ts-n { position: absolute; left: -10px; top: 6px; width: 20px; height: 20px; border-radius: 3px; display: grid; place-items: center; font-size: 11px; background: var(--vscode-editor-background); border: 1px solid var(--gl-dash); color: var(--muted); }
+.tour-step.on .ts-n { border-color: var(--vscode-focusBorder); color: var(--fg); }
+.tour-step.on .ts-head b { color: var(--vscode-textLink-foreground); }
+.ts-why { margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.ts-at { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-family: var(--mono); font-size: 11px; }
+.ts-at .codicon { font-size: 11px; margin-right: 3px; }
+.tour-nav { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.tour-nav .k { font-size: 11px; color: var(--faint); }
+.tour-err, .tour-skip { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.tour-err { color: var(--vscode-errorForeground, var(--gl-err)); }

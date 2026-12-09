@@ -7,6 +7,9 @@ interface ChatModel {
   readonly name: string;
   readonly vendor: string;
   readonly family: string;
+  /** Prompt size the model takes, in tokens (VS Code 1.90+). */
+  readonly maxInputTokens?: number;
+  countTokens?(text: string, token?: vscode.CancellationToken): Promise<number>;
   sendRequest(messages: unknown[], options: object, token: vscode.CancellationToken): Promise<{ text: AsyncIterable<string> }>;
 }
 interface LmApi {
@@ -263,7 +266,17 @@ export async function insertIntoChangelog(repo: Repo, section: string): Promise<
 }
 
 /** Sends one prompt to the editor's language model and streams the cleaned answer. */
-async function streamModel(prompt: string, justification: string, onText: (text: string) => void, token: vscode.CancellationToken): Promise<string> {
+/**
+ * Sends one prompt to the editor's language model and streams the cleaned answer. A prompt given as
+ * `(maxChars) => string` is fitted to the model: built for its input limit, then built smaller while the
+ * model counts too many tokens (models differ a lot: some take 8k tokens, others 128k).
+ */
+export async function streamModel(
+  prompt: string | ((maxChars: number) => string),
+  justification: string,
+  onText: (text: string) => void,
+  token: vscode.CancellationToken,
+): Promise<string> {
   const lm = (vscode as unknown as { lm?: LmApi }).lm;
   const Msg = (vscode as unknown as { LanguageModelChatMessage?: ChatMessageFactory }).LanguageModelChatMessage;
   if (!lm || !Msg) {
@@ -273,7 +286,13 @@ async function streamModel(prompt: string, justification: string, onText: (text:
   if (!model) {
     throw new Error('No language model available. Install and sign in to GitHub Copilot (or another model provider).');
   }
-  const res = await model.sendRequest([Msg.User(prompt)], { justification }, token);
+  const text0 = typeof prompt === 'string' ? prompt : await fitPrompt(model, prompt, token);
+  const res = await model.sendRequest([Msg.User(text0)], { justification }, token).catch((e: unknown) => {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw /token limit|too long|context length|too large/i.test(msg)
+      ? new Error(`Too much to send to ${model.name} (${msg}). Pick a model with a larger context in gitland.changes.commitMessageModel, or split the work.`)
+      : e;
+  });
   let text = '';
   const clean = (t: string) => t.replace(/^\s*```(?:markdown|md)?\n/, '').replace(/\n?```\s*$/, '').trim();
   for await (const chunk of res.text) {
@@ -281,6 +300,26 @@ async function streamModel(prompt: string, justification: string, onText: (text:
     onText(clean(text));
   }
   return clean(text);
+}
+
+/** The prompt at the largest size the model takes (90 % of its limit, room left for the answer). */
+async function fitPrompt(model: ChatModel, build: (maxChars: number) => string, token: vscode.CancellationToken): Promise<string> {
+  const limit = model.maxInputTokens && model.maxInputTokens > 0 ? Math.floor(model.maxInputTokens * 0.9) : 0;
+  // About 3 characters per token for code: a first guess, checked below when the model can count.
+  let chars = limit ? limit * 3 : 40000;
+  let text = build(chars);
+  if (!limit || !model.countTokens) {
+    return text;
+  }
+  for (let i = 0; i < 4; i++) {
+    const n = await model.countTokens(text, token).catch(() => 0);
+    if (!n || n <= limit) {
+      return text;
+    }
+    chars = Math.floor((chars * limit) / n * 0.95);
+    text = build(chars);
+  }
+  return text;
 }
 
 export interface ExplainInput {

@@ -1,0 +1,38 @@
+/* Split into commits: extends ticket.css. */
+.t-kind .br { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.t-kind .br .codicon { font-size: 11px; }
+.sp-hint { margin: 4px 0 14px; }
+.sp-notice { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 8px 10px; border: 1px solid var(--gl-dash); border-radius: 4px; font-size: 12px; }
+.sp-notice.ok .codicon { color: var(--vscode-testing-iconPassed, var(--gl-ok)); }
+.sp-notice.err { border-color: var(--vscode-inputValidation-errorBorder, var(--gl-err)); }
+.sp-notice.err .codicon { color: var(--vscode-errorForeground, var(--gl-err)); }
+
+.sp-commit { margin: 0 0 12px; border: 1px solid var(--gl-dash); border-radius: 4px; }
+.sp-commit.empty { border-style: dashed; }
+.sp-commit.rest { border-style: dashed; opacity: .9; }
+.sp-head { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--gl-dash); }
+.sp-commit.rest .sp-head { align-items: center; }
+.sp-head .k { font-size: 11px; color: var(--faint); }
+.sp-n { flex: none; width: 20px; height: 20px; margin-top: 2px; border-radius: 3px; display: grid; place-items: center; font-size: 11px; border: 1px solid var(--gl-dash); color: var(--muted); }
+.sp-commit.rest .sp-n { border: none; margin-top: 0; }
+.sp-msg { flex: 1; min-width: 0; resize: none; overflow: hidden; font: inherit; font-size: 13px; line-height: 1.45; padding: 2px 6px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px; }
+.sp-msg:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.sp-acts { display: flex; gap: 0; flex: none; }
+.sp-units { padding: 4px 0; }
+.sp-units > .none { padding: 4px 12px; }
+
+.sp-row { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px 0 6px; cursor: pointer; font-size: 12px; }
+.sp-row:hover { background: var(--vscode-list-hoverBackground); }
+.sp-row .tw .codicon { font-size: 12px; color: var(--faint); }
+.sp-row .nm { white-space: nowrap; }
+.sp-row .dir { color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.sp-row .lb { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.sp-row .delta { flex: none; display: flex; gap: 6px; font-family: var(--mono); font-size: 11px; }
+.ad { color: var(--vscode-gitDecoration-addedResourceForeground, var(--gl-ok)); }
+.de { color: var(--vscode-gitDecoration-deletedResourceForeground, var(--gl-err)); }
+.hk { color: var(--faint); }
+.sp-row select { flex: none; font: inherit; font-size: 11px; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, transparent); border-radius: 2px; padding: 1px 2px; }
+.sp-lines { margin: 2px 10px 8px 26px; padding: 6px 8px; max-height: 320px; overflow: auto; font-family: var(--mono); font-size: 11px; line-height: 1.5; background: var(--vscode-textCodeBlock-background); border-radius: 3px; white-space: pre; }
+
+.sp-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 10px 0; background: var(--vscode-editor-background); border-top: 1px dashed var(--gl-dash); }
+.sp-foot .k { font-size: 11px; color: var(--faint); text-align: right; }
