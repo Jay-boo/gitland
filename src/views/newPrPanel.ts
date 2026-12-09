@@ -5,6 +5,8 @@ import { AvatarService } from '../avatars';
 import { getProvider } from '../providers';
 import { Provider } from '../providers/types';
 import { generatePullRequestText } from '../commitMessage';
+import { preReview } from '../review/preReview';
+import { openReviewFile, ReviewSession } from '../review/reviewSession';
 import { findPullRequestTemplate } from '../prTemplate';
 import { humanize, ticketIdFromBranch, ticketIdsFromMessages } from '../commands/pullRequests';
 import { log } from '../log';
@@ -19,6 +21,9 @@ type Message =
   | { type: 'ready' | 'stopGenerate' }
   | { type: 'target'; target: string }
   | { type: 'generate'; target: string }
+  | { type: 'review'; target: string }
+  | { type: 'stopReview' }
+  | { type: 'openAt'; path: string; line?: number }
   | { type: 'create'; target: string; title: string; description: string; draft: boolean; ticketIds: string[] };
 
 interface LinkedTicket {
@@ -38,6 +43,7 @@ interface LinkedTicket {
 export class NewPrPanel {
   private static current?: NewPrPanel;
   private generating?: vscode.CancellationTokenSource;
+  private readonly reviews = new ReviewSession((m) => this.post(m));
 
   static async show(context: vscode.ExtensionContext, repos: RepoManager, avatars: AvatarService, repo: Repo): Promise<void> {
     const provider = await getProvider(repo, context.secrets);
@@ -82,14 +88,15 @@ export class NewPrPanel {
       view: 'newpr',
       title: 'New pull request',
       body: '<main id="page"></main>',
-      script: ['md.js', 'newpr.js'],
-      styles: ['list.css', 'ticket.css', 'newpr.css'],
+      script: ['md.js', 'review.js', 'newpr.js'],
+      styles: ['list.css', 'ticket.css', 'newpr.css', 'review.css'],
       bodyClass: 'ticket-page',
       restore: { kind: 'newPr', repoRoot: repo.root },
     });
     panel.webview.onDidReceiveMessage((m: Message) => this.onMessage(m));
     panel.onDidDispose(() => {
       this.generating?.cancel();
+      this.reviews.stop();
       if (NewPrPanel.current === this) {
         NewPrPanel.current = undefined;
       }
@@ -210,6 +217,13 @@ export class NewPrPanel {
         case 'stopGenerate':
           this.generating?.cancel();
           return;
+        case 'review':
+          return this.review(m.target);
+        case 'stopReview':
+          this.reviews.stop();
+          return;
+        case 'openAt':
+          return openReviewFile(this.repos, this.repo, m.path, m.line);
         case 'create':
           return this.create(m);
       }
@@ -245,6 +259,16 @@ export class NewPrPanel {
       }
       cts.dispose();
     }
+  }
+
+  /** Pre-review: quick checks, then the AI on the diff and the ticket's acceptance criteria. */
+  private review(target: string): Promise<void> {
+    return this.reviews.start(async (onUpdate, token) => {
+      const remote = await this.remote;
+      // Without its ticket the review still runs (local git config or the tracker may fail).
+      const ticket = await this.ticket().catch(() => undefined);
+      return preReview(this.repo, this.provider, { base: `${remote}/${target}`, source: this.branch, target, ticket }, onUpdate, token);
+    });
   }
 
   private async create(m: Extract<Message, { type: 'create' }>): Promise<void> {

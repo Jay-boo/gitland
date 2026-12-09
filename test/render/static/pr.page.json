@@ -3,12 +3,14 @@
  "body": "<main id=\"page\"></main>",
  "script": [
   "md.js",
+  "review.js",
   "pr.js"
  ],
  "styles": [
   "list.css",
   "ticket.css",
-  "pr.css"
+  "pr.css",
+  "review.css"
  ],
  "bodyClass": "ticket-page"
 }

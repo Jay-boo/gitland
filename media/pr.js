@@ -6,6 +6,8 @@
   // @ts-ignore
   const { markdown } = window.gitlandRich;
   const page = /** @type {HTMLElement} */ (document.getElementById('page'));
+  /** AI review of the pull request (media/review.js): kept across the page's redraws. */
+  const review = /** @type {any} */ (window).glReview.create({ vscode, request: () => ({ type: 'aiReview' }) });
 
 
   const REVIEW = {
@@ -125,6 +127,7 @@
 <div class="t-actions">
   ${onBranch ? `<span class="cur-chip big">${icon('git-branch')} you are on this branch</span>` : `<button class="primary" data-act="checkout">${icon('git-branch')}Checkout</button>`}
   <button data-act="files">${icon('diff-multiple')}Files changed</button>
+  <button id="btnReview" title="AI review of the pull request: quick checks, then the AI on its diff and its ticket's acceptance criteria (works on your own pull requests too)">${icon('checklist')}<span>Review</span></button>
   ${can.update && p.isDraft && /active/.test(d.status) ? `<button data-act="publish">${icon('rocket')}Publish</button>` : ''}
   ${can.update && /active|open/.test(d.status) && !p.isDraft ? `<button class="complete-btn" data-act="complete"${conflicts ? ' disabled title="Resolve the conflicts first"' : ''}>${icon('git-merge')}Complete…</button>` : ''}
   <button data-act="open">${icon('link-external')}Open in the browser</button>
@@ -137,10 +140,12 @@ ${reviewHtml(d, can)}
 <div class="t-grid">
   <div class="t-main">
     ${d.description ? `<section class="rich">${markdown(d.description)}</section>` : '<section class="rich none">No description.</section>'}
+    <section id="review" class="review" aria-live="polite" hidden></section>
     <section><h3>Discussion <span class="n">${threads.length}</span></h3>${discussion}</section>
   </div>
   <aside class="t-side">${side.join('')}</aside>
 </div>`;
+    review.render();
   }
 
   page.addEventListener('click', (e) => {
@@ -177,6 +182,7 @@ ${reviewHtml(d, can)}
 
   window.addEventListener('message', (e) => {
     const m = e.data;
+    if (review.handle(m)) return;
     if (m.type === 'details') {
       checks = checks && last && last.details.pr.id === m.details.pr.id ? checks : null;
       render(m);

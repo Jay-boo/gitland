@@ -1,0 +1,25 @@
+/* Pre-review results (media/review.js): New pull request form and pull request page. */
+.review { margin-top: 18px; }
+.review[hidden] { display: none; }
+.rv-sub { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--fg); }
+.rv-sub .k { font-weight: normal; font-size: 11px; color: var(--faint); }
+.rv-row { display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; border: 1px solid transparent; border-radius: 5px; font-size: 12.5px; line-height: 1.45; }
+.rv-row[data-path] { cursor: pointer; }
+.rv-row[data-path]:hover { background: var(--gl-hover); border-color: var(--vscode-contrastActiveBorder, transparent); }
+.rv-row .codicon { flex: none; position: relative; top: 2px; font-size: 13px; }
+.rv-msg { flex: 1 1 auto; min-width: 0; color: var(--fg); }
+.rv-loc { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--gl-link); }
+.rv-why { flex: 0 1 45%; min-width: 0; font-size: 11.5px; color: var(--muted); }
+.rv-rule { flex: none; font-size: 11.5px; color: var(--muted); }
+.rv-row.q code { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.rv-row.q .codicon, .sev-warn .codicon, .crit-unclear .codicon { color: var(--gl-warn); }
+.sev-issue .codicon, .crit-missing .codicon { color: var(--gl-err); }
+.sev-note .codicon { color: var(--gl-muted); }
+.crit-covered .codicon { color: var(--gl-ok); }
+.crit-covered .rv-msg { color: var(--muted); }
+.rv-err { display: flex; align-items: baseline; gap: 6px; padding: 4px 6px; font-size: 12px; color: var(--muted); }
+.rv-err .codicon { color: var(--gl-warn); position: relative; top: 2px; }
+.rv-skip { display: flex; align-items: baseline; gap: 6px; margin-top: 12px; font-size: 11.5px; color: var(--faint); }
+.rv-skip .codicon { flex: none; position: relative; top: 2px; font-size: 12px; }
+.rv-skip em { font-style: normal; }
+.review .none .codicon { font-size: 12px; vertical-align: -1px; }

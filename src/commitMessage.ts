@@ -263,7 +263,7 @@ export async function insertIntoChangelog(repo: Repo, section: string): Promise<
 }
 
 /** Sends one prompt to the editor's language model and streams the cleaned answer. */
-async function streamModel(prompt: string, justification: string, onText: (text: string) => void, token: vscode.CancellationToken): Promise<string> {
+export async function streamModel(prompt: string, justification: string, onText: (text: string) => void, token: vscode.CancellationToken): Promise<string> {
   const lm = (vscode as unknown as { lm?: LmApi }).lm;
   const Msg = (vscode as unknown as { LanguageModelChatMessage?: ChatMessageFactory }).LanguageModelChatMessage;
   if (!lm || !Msg) {

@@ -13,6 +13,8 @@
   let tab = 'write';
   let generating = false;
   let edited = false; // the user typed in the description: don't replace it with the template
+  /** Pre-review section (media/review.js). */
+  const review = /** @type {any} */ (window).glReview.create({ vscode, request: () => ({ type: 'review', target: $('target').value }) });
 
   const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 
@@ -36,11 +38,13 @@
       <span id="tpl" class="tpl"></span>
       <button id="btnReset" class="ghost" title="Start again from the template">${icon('discard')}Template</button>
       <button id="btnGen" class="gen-btn" title="Write the title and description from the commits and the diff (AI), following the repository's template">${icon('sparkle')}<span>Generate</span></button>
+      <button id="btnReview" class="gen-btn" title="Review the branch before opening the pull request: quick checks, then the AI on the diff and the ticket's acceptance criteria">${icon('checklist')}<span>Review</span></button>
     </div>
     <div class="ed-wrap">
       <textarea id="desc" spellcheck="true" placeholder="Description (markdown)"></textarea>
       <div id="preview" class="rich preview" hidden></div>
     </div>
+    <section id="review" class="review" aria-live="polite" hidden></section>
   </div>
   <aside class="t-side">
     <section id="ticketBox"></section>
@@ -55,7 +59,11 @@
   <span class="grow"></span>
   <button id="btnCreate" class="primary big">${icon('git-pull-request-create')}<span id="createLabel">Create pull request</span></button>
 </div>`;
-    $('target').addEventListener('change', () => vscode.postMessage({ type: 'target', target: $('target').value }));
+    $('target').addEventListener('change', () => {
+      // A review is for one target: changing it clears the results.
+      review.reset();
+      vscode.postMessage({ type: 'target', target: $('target').value });
+    });
     $('title').addEventListener('input', updateCreate);
     $('desc').addEventListener('input', () => {
       edited = true;
@@ -69,6 +77,7 @@
       autosize();
     });
     $('btnCreate').addEventListener('click', create);
+    review.render();
     page.querySelectorAll('[data-tab]').forEach((t) =>
       t.addEventListener('click', () => {
         tab = /** @type {HTMLElement} */ (t).dataset.tab || 'write';
@@ -150,6 +159,7 @@
 
   window.addEventListener('message', (e) => {
     const m = e.data;
+    if (review.handle(m)) return;
     if (m.type === 'init') {
       init = m;
       info = m.info;

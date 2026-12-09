@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { RepoManager } from '../git/repoManager';
+import { Repo } from '../git/repo';
 import { AvatarService } from '../avatars';
 import { getProvider } from '../providers';
 import { Provider, PullRequestDetails, ReviewVote } from '../providers/types';
@@ -11,6 +12,8 @@ import { ComparePanel } from './comparePanel';
 import { TicketPanel } from './ticketPanel';
 import { capture } from '../devCapture';
 import { closesHostWorkItems, ticketPrefix } from '../providers/ticketPrefix.pure';
+import { preReview } from '../review/preReview';
+import { openReviewFile, ReviewSession } from '../review/reviewSession';
 
 type Message =
   | { type: 'ready' | 'refresh' | 'checkout' | 'open' | 'copy' | 'files' }
@@ -21,12 +24,15 @@ type Message =
   | { type: 'requestReview' }
   | { type: 'comment'; text: string; threadId?: string }
   | { type: 'resolve'; threadId: string; resolved: boolean }
-  | { type: 'publish' | 'abandon' | 'complete' };
+  | { type: 'publish' | 'abandon' | 'complete' }
+  | { type: 'aiReview' | 'stopReview' }
+  | { type: 'openAt'; path: string; line?: number };
 
 /** A pull request in an editor tab: description, reviewers and votes, work items, commits, discussion. */
 export class PrPanel {
   private static readonly panels = new Map<string, PrPanel>();
   private details?: PullRequestDetails;
+  private readonly reviews = new ReviewSession((m) => this.post(m));
 
   static show(context: vscode.ExtensionContext, repos: RepoManager, avatars: AvatarService, id: string): void {
     const open = PrPanel.panels.get(id);
@@ -54,13 +60,16 @@ export class PrPanel {
       view: 'pr',
       title: `PR ${id}`,
       body: '<main id="page"></main>',
-      script: ['md.js', 'pr.js'],
-      styles: ['list.css', 'ticket.css', 'pr.css'],
+      script: ['md.js', 'review.js', 'pr.js'],
+      styles: ['list.css', 'ticket.css', 'pr.css', 'review.css'],
       bodyClass: 'ticket-page',
       restore: { kind: 'pr', id },
     });
     panel.webview.onDidReceiveMessage((m: Message) => this.onMessage(m));
-    panel.onDidDispose(() => PrPanel.panels.delete(id));
+    panel.onDidDispose(() => {
+      this.reviews.stop();
+      PrPanel.panels.delete(id);
+    });
   }
 
   private post(m: unknown): void {
@@ -187,6 +196,30 @@ export class PrPanel {
     }
   }
 
+  /**
+   * Pre-review of an open pull request (yours included, which you cannot review on the host): its source
+   * branch as pushed against its target, with its first linked ticket's acceptance criteria.
+   */
+  private aiReview(repo: Repo, d: PullRequestDetails): Promise<void> {
+    return this.reviews.start(async (onUpdate, token) => {
+      const provider = await getProvider(repo, this.context.secrets);
+      if (!provider) {
+        throw new Error('No Azure DevOps, GitHub or GitLab remote for this repository.');
+      }
+      const remote = (await repo.defaultRemote()) ?? 'origin';
+      await repo.exec(['fetch', remote, d.pr.sourceBranch, d.pr.targetBranch]).catch(() => undefined);
+      const head = `${remote}/${d.pr.sourceBranch}`;
+      if (!(await repo.exec(['rev-parse', '--verify', '--quiet', head]).catch(() => '')).trim()) {
+        throw new Error(`${d.pr.sourceBranch} is not on ${remote} (a pull request from a fork?): check it out to review it.`);
+      }
+      const first = d.workItems[0];
+      const ticket = first
+        ? { id: first.id, title: (await provider.getTicket(first.id).catch(() => undefined))?.title, prefix: ticketPrefix(provider) }
+        : undefined;
+      return preReview(repo, provider, { base: `${remote}/${d.pr.targetBranch}`, head, source: d.pr.sourceBranch, target: d.pr.targetBranch, ticket }, onUpdate, token);
+    });
+  }
+
   private async onMessage(m: Message): Promise<void> {
     const d = this.details;
     const repo = await this.repos.activeRepo(false);
@@ -224,6 +257,22 @@ export class PrPanel {
               key: `pr:${d.pr.url}`,
               title: `${d.pr.label} · files changed`,
             });
+          }
+          return;
+        case 'aiReview':
+          if (d && repo) {
+            await this.aiReview(repo, d);
+          }
+          return;
+        case 'stopReview':
+          this.reviews.stop();
+          return;
+        case 'openAt':
+          if (d && repo) {
+            // The branch checked out: its files as they are; else the pull request's version, read-only.
+            const onBranch = (await repo.currentBranch()) === d.pr.sourceBranch;
+            const remote = (await repo.defaultRemote()) ?? 'origin';
+            await openReviewFile(this.repos, repo, m.path, m.line, onBranch ? undefined : `${remote}/${d.pr.sourceBranch}`);
           }
           return;
         case 'openUrl':

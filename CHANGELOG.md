@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- **Review before the pull request.** In the New pull request form, ✨ **Review** reads the branch like a reviewer: quick checks on every added line (debug output, focused tests, TODO, conflict markers, likely secrets), then the AI on the diff (bugs, risks, missing tests, each with its file and line) and the ticket's acceptance criteria (covered, missing or unclear). Lockfiles and generated files are left out, and the page says what the AI did not read.
+- The same **Review** is on the page of an open pull request, so you can have your own pull requests reviewed (the host does not let you review them). It reads the pull request's branch as pushed, with its first linked ticket.
+- `gitland.pr.reviewInstructions` adds your team's rules to the review.
+
 ## 1.0.0
 
 - **Folder tree in the Changes view.** Changed files are grouped under collapsible folders, like a file explorer; a folder holding only one folder shows as one row (`src/kerwin_direct`).
