@@ -1007,6 +1007,11 @@
           "default": "",
           "markdownDescription": "Extra instructions for the \u2728 generated pull request title and description, e.g. `Write in French`."
         },
+        "gitland.pr.reviewInstructions": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Extra rules for the \u2728 review of a branch in the New pull request form, e.g. `Answer in French` or `Every new function needs a pytest test`."
+        },
         "gitland.releases.notesInstructions": {
           "type": "string",
           "default": "",

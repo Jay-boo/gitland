@@ -265,7 +265,6 @@ export async function insertIntoChangelog(repo: Repo, section: string): Promise<
   editor.selection = new vscode.Selection(at, 0, at, 0);
 }
 
-/** Sends one prompt to the editor's language model and streams the cleaned answer. */
 /**
  * Sends one prompt to the editor's language model and streams the cleaned answer. A prompt given as
  * `(maxChars) => string` is fitted to the model: built for its input limit, then built smaller while the

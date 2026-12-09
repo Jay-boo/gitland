@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
+- **Review before the pull request.** In the New pull request form, ✨ **Review** reads the branch like a reviewer: quick checks on every added line (debug output, focused tests, TODO, conflict markers, likely secrets), then the AI on the diff (bugs, risks, missing tests, each with its file and line) and the ticket's acceptance criteria (covered, missing or unclear). Lockfiles and generated files are left out, and the page says what the AI did not read.
+- The same **Review** is on the page of an open pull request, so you can have your own pull requests reviewed (the host does not let you review them). It reads the pull request's branch as pushed, with its first linked ticket.
+- `gitland.pr.reviewInstructions` adds your team's rules to the review.
 - **Split into commits.** ✨ in the Changes view title bar: the AI groups your changes (hunk by hunk, new files included) into a few commits, in order, with their messages. Move changes between commits, reorder, edit the messages, then *Create N commits*. Your files are never written: what you leave out stays as changes.
 - **Tidy up with AI** in the interactive rebase: the AI proposes fixups into the commits they fix and clearer messages, with a reason for each. Nothing runs until *Start rebase*; it never drops a commit.
 - **Tour of a pull request.** *Tour* on the page of a pull request: the order to read its changes in, step by step, with what to check and the lines. *Next* / *Previous* open the diff at those lines; *Copy as markdown* to paste it in the description.
