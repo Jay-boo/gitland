@@ -26,3 +26,11 @@ Lockfiles, minified and generated files (`dist/`, `out/`, `build/`, `*.min.js`, 
 ## Follow-up: review of an open pull request
 The user cannot be a reviewer of their own pull request on the host, and wants the AI review there too (e.g. their draft PR). The pull request page gets the same **Review** button: it fetches the source and target branches and reviews `remote/target...remote/source` (what is pushed), with the first linked work item as the ticket. A pull request from a fork (source branch not on the remote) asks to check it out first. Findings open the working-tree file when the branch is checked out, else the pushed version (read-only).
 The page side is shared (`media/review.js`, `media/review.css`), as is the host side (`src/review/reviewSession.ts`: run ids, stop, open at line).
+
+## Follow-up: post the review to the pull request
+On the pull request page, once a review is done, **Post to PR** sends it to the host in one click. The review pins the commits it read (`rev-parse` of the remote branches), and the comments go on those.
+- A finding (AI or quick check) whose line is inside the diff's hunks becomes an inline comment on that line. Findings with no line, or with a line outside the hunks, go in a summary comment. GitHub and GitLab refuse comments outside the hunks.
+- The summary also gives the counts and the ticket's criteria (covered, missing or unclear).
+- GitHub: one review with event `COMMENT`, which is allowed on your own pull request, carrying the inline comments. GitLab: one diff discussion per comment on the MR's `diff_refs`, then a note. Azure DevOps: one thread per comment with `threadContext` (right side), then a thread.
+- If the host refuses an inline comment, it goes into the summary, so nothing is lost. Once posted, the button shows *Posted* until the next run, so the same review cannot be posted twice.
+- Code: `commentableLines`, `reviewComments` and `foldComments` in `preReview.pure.ts` (unit-tested); `Provider.postReview`; `PrPanel.postReview`.

@@ -6,7 +6,8 @@
   const { esc, icon } = /** @type {any} */ (root).gl;
 
   /**
-   * @param {{ vscode: any, request: () => object }} o  request: the message that starts a run
+   * @param {{ vscode: any, request: () => object, canPost?: () => boolean }} o  request: the message that starts a run;
+   *   canPost: the page offers "Post to PR" (the pull request page, when the host takes comments)
    */
   function create(o) {
     /** null until run; then its result, while running and once done. */
@@ -14,6 +15,9 @@
     let review = null;
     /** The run the page shows: messages of any other run (stopped, other target) are dropped. */
     let run = 0;
+    /** Posting the shown review to the pull request: null (not yet), 'posting', 'posted'. */
+    /** @type {null | 'posting' | 'posted'} */
+    let posted = null;
 
     function toggle() {
       o.vscode.postMessage(review && review.running ? { type: 'stopReview' } : o.request());
@@ -80,7 +84,16 @@
       const skipped = r.skipped.length
         ? `<div class="rv-skip">${icon('eye-closed')}<span>Not read by the AI: ${r.skipped.map((x) => `${esc(x.path)} <em>(${x.reason})</em>`).join(', ')}</span></div>`
         : '';
-      box.innerHTML = `<h3>Review <span class="n">${summary}</span>${review.running ? '' : `<button data-rv="again" title="Review the branch again">${icon('refresh')}Run again</button>`}</h3>${quick}${ai}${ticket}${skipped}`;
+      const count = r.findings.length + r.quick.length + r.criteria.length;
+      const post =
+        review.running || !o.canPost || !o.canPost() || !count
+          ? ''
+          : posted === 'posted'
+            ? `<button disabled title="The findings are in the pull request's comments">${icon('check')}Posted</button>`
+            : posted === 'posting'
+              ? `<button disabled>${icon('loading codicon-modifier-spin')}Posting…</button>`
+              : `<button data-rv="post" title="Post the findings as comments of the pull request: each on its line when it is in the diff, the rest and the ticket's criteria in one summary">${icon('comment-discussion')}Post to PR</button>`;
+      box.innerHTML = `<h3>Review <span class="n">${summary}</span>${post}${review.running ? '' : `<button data-rv="again" title="Review the branch again">${icon('refresh')}Run again</button>`}</h3>${quick}${ai}${ticket}${skipped}`;
     }
 
     /** Forget the results (e.g. another target): a run still going is stopped and its messages dropped. */
@@ -96,6 +109,9 @@
       if (m.type === 'reviewStart') {
         run = m.run;
         review = { running: true };
+        posted = null;
+      } else if (m.type === 'reviewPosted') {
+        posted = m.error ? null : 'posted';
       } else if (m.type === 'reviewUpdate' || m.type === 'reviewDone') {
         if (m.run !== run) return true;
         review = m.type === 'reviewUpdate' ? { running: true, result: m.result } : { running: false, result: m.result || (review && review.result), error: m.error };
@@ -110,6 +126,11 @@
     document.addEventListener('click', (e) => {
       const t = /** @type {HTMLElement} */ (e.target);
       if (t.closest('#btnReview') || t.closest('#review [data-rv="again"]')) return toggle();
+      if (t.closest('#review [data-rv="post"]')) {
+        posted = 'posting';
+        render();
+        return o.vscode.postMessage({ type: 'postReview' });
+      }
       const row = /** @type {HTMLElement | null} */ (t.closest('#review [data-path]'));
       if (row) o.vscode.postMessage({ type: 'openAt', path: row.dataset.path, line: row.dataset.line ? Number(row.dataset.line) : undefined });
     });

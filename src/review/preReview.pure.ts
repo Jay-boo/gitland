@@ -341,3 +341,94 @@ export function matchCriteria(ticket: string[], verdicts: Criterion[]): Criterio
     return { status: v.status, text, reason: v.reason };
   });
 }
+
+/**
+ * The lines of each file's new version a host takes an inline comment on: those inside the diff's hunks
+ * (added or context). GitHub and GitLab refuse a comment elsewhere.
+ */
+export function commentableLines(patch: string): Map<string, Set<number>> {
+  const out = new Map<string, Set<number>>();
+  for (const f of splitDiff(patch)) {
+    const lines = new Set<number>();
+    let line = 0;
+    let inHunk = false;
+    for (const l of f.text.split('\n')) {
+      const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+      if (hunk) {
+        line = Number(hunk[1]);
+        inHunk = true;
+      } else if (inHunk && (l.startsWith('+') || l.startsWith(' ') || l === '')) {
+        lines.add(line++);
+      }
+    }
+    out.set(f.path, lines);
+  }
+  return out;
+}
+
+export interface PostedComment {
+  path: string;
+  line: number;
+  body: string;
+}
+
+const POST_SEV: Record<ReviewFinding['severity'], string> = { issue: '🔴 **Issue**', warn: '🟠 **Warning**', note: '🔵 **Note**' };
+const POST_RULE: Record<QuickFinding['rule'], string> = { conflict: 'Conflict marker', secret: 'Possible secret', 'focused-test': 'Focused test', debug: 'Debug output', todo: 'TODO' };
+const POST_CRIT: Record<Criterion['status'], string> = { covered: '✅', missing: '❌', unclear: '❔' };
+
+/**
+ * A review's results as comments for the pull request: one inline comment per finding on a line of the
+ * diff, the rest (no line, or a line outside the diff) and the ticket's criteria in one summary.
+ */
+export function reviewComments(
+  r: { quick: QuickFinding[]; findings: ReviewFinding[]; criteria: Criterion[]; ticket?: { label: string } },
+  commentable: Map<string, Set<number>>,
+): { comments: PostedComment[]; summary: string } {
+  const comments: PostedComment[] = [];
+  const general: string[] = [];
+  const place = (path: string, line: number | undefined, body: string) => {
+    if (line && commentable.get(path)?.has(line)) {
+      comments.push({ path, line, body });
+    } else {
+      general.push(`- ${body.replace(/\n/g, ' ')} — \`${path}${line ? `:${line}` : ''}\``);
+    }
+  };
+  for (const f of r.findings) {
+    place(f.path, f.line, `${POST_SEV[f.severity]}: ${f.message}`);
+  }
+  for (const q of r.quick) {
+    place(q.path, q.line, `🟠 **${POST_RULE[q.rule]}**: \`${q.text.replace(/`/g, "'")}\``);
+  }
+  const issues = r.findings.filter((f) => f.severity === 'issue').length;
+  const count = r.findings.length + r.quick.length;
+  const parts = [
+    `### Gitland AI review`,
+    count
+      ? `${count} finding${count > 1 ? 's' : ''}${issues ? ` (${issues} issue${issues > 1 ? 's' : ''})` : ''}${comments.length ? `, ${comments.length} on the lines` : ''}.`
+      : 'Nothing to flag.',
+  ];
+  if (general.length) {
+    parts.push('', '**Findings**', ...general);
+  }
+  if (r.ticket && r.criteria.length) {
+    const covered = r.criteria.filter((c) => c.status === 'covered').length;
+    parts.push('', `**Ticket ${r.ticket.label}**: ${covered}/${r.criteria.length} acceptance criteria covered`, ...r.criteria.map((c) => `- ${POST_CRIT[c.status]} ${c.text}${c.reason ? ` — ${c.reason}` : ''}`));
+  }
+  parts.push('', '<sub>Posted by Gitland. The AI can be wrong: check before acting.</sub>');
+  return { comments, summary: parts.join('\n') };
+}
+
+/** The summary with inline comments the host refused added to its list (they are not lost). */
+export function foldComments(summary: string, refused: PostedComment[]): string {
+  if (!refused.length) {
+    return summary;
+  }
+  const list = refused.map((c) => `- ${c.body.replace(/\n/g, ' ')} — \`${c.path}:${c.line}\``);
+  const at = summary.indexOf('\n**Findings**\n');
+  if (at >= 0) {
+    const end = at + '\n**Findings**\n'.length;
+    return `${summary.slice(0, end)}${list.join('\n')}\n${summary.slice(end)}`;
+  }
+  const sub = summary.lastIndexOf('\n\n<sub>');
+  return `${summary.slice(0, sub)}\n\n**Findings**\n${list.join('\n')}${summary.slice(sub)}`;
+}

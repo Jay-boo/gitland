@@ -1,3 +1,5 @@
+import type { PostedComment } from '../review/preReview.pure';
+
 export interface Ticket {
   id: string;
   title: string;
@@ -166,6 +168,11 @@ export interface Provider {
   requestMyReview?(id: string): Promise<void>;
   commentPullRequest?(id: string, text: string, threadId?: string): Promise<void>;
   resolveThread?(id: string, threadId: string, resolved: boolean): Promise<void>;
+  /**
+   * Post an AI review: `comments` on their lines of `head` (the commit reviewed), then `summary` as a
+   * general comment. Comments the host refuses go into the summary. Returns how many went on their lines.
+   */
+  postReview?(id: string, r: { summary: string; comments: PostedComment[]; head: string }): Promise<{ inline: number }>;
   /** Publish a draft, complete (merge) or abandon. transitionWorkItems: close the linked work items (Azure DevOps). */
   updatePullRequest?(id: string, change: { publish?: boolean; abandon?: boolean; complete?: { strategy: 'squash' | 'noFastForward' | 'rebase' | 'rebaseMerge'; deleteSourceBranch: boolean; lastSourceCommit: string; message?: string; transitionWorkItems?: boolean } }): Promise<void>;
   createPullRequest(options: CreatePullRequestOptions): Promise<PullRequest>;

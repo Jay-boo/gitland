@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { log } from '../log';
 import { config, errorMessage } from '../util';
+import { foldComments, PostedComment } from '../review/preReview.pure';
 import { AuthError, CreatePullRequestOptions, PipelineJob, PipelineRun, Provider, PullRequest, PullRequestDetails, ReviewVote, Ticket, TicketDetails, AzureTicketSource as TicketSource, JiraTicketSource } from './types';
 
 export const AZURE_DEVOPS_SCOPES = ['499b84ac-1321-427f-aa17-267ca6975798/.default'];
@@ -830,6 +831,24 @@ export class AzureDevOpsProvider implements Provider {
     } else {
       await this.request('POST', `${this.repoApi}/pullRequests/${e(id)}/threads?${API}`, { comments: [{ parentCommentId: 0, content: text, commentType: 1 }], status: 'active' });
     }
+  }
+
+  /** A thread per comment on its line of the file (new version), then the summary as a thread. */
+  async postReview(id: string, r: { summary: string; comments: PostedComment[]; head: string }): Promise<{ inline: number }> {
+    const refused: PostedComment[] = [];
+    for (const c of r.comments) {
+      try {
+        await this.request('POST', `${this.repoApi}/pullRequests/${e(id)}/threads?${API}`, {
+          comments: [{ parentCommentId: 0, content: c.body, commentType: 1 }],
+          status: 'active',
+          threadContext: { filePath: `/${c.path}`, rightFileStart: { line: c.line, offset: 1 }, rightFileEnd: { line: c.line, offset: 1 } },
+        });
+      } catch {
+        refused.push(c);
+      }
+    }
+    await this.commentPullRequest(id, foldComments(r.summary, refused));
+    return { inline: r.comments.length - refused.length };
   }
 
   async resolveThread(id: string, threadId: string, resolved: boolean): Promise<void> {

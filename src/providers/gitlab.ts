@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { GlJob, groupJobsByStage, once, pipelineState, stripDraft } from './gitlabMap.pure';
+import { foldComments, PostedComment } from '../review/preReview.pure';
 import { AuthError, CreatePullRequestOptions, PipelineJob, PipelineRun, Provider, PullRequest, PullRequestDetails, ReviewVote, Ticket, TicketDetails } from './types';
 
 /** Personal access tokens are stored per host (gitlab.com, self-hosted instances). */
@@ -396,6 +397,30 @@ export class GitLabProvider implements Provider {
   async commentPullRequest(id: string, text: string, threadId?: string): Promise<void> {
     const path = threadId ? `${this.mr(id)}/discussions/${encodeURIComponent(threadId)}/notes` : `${this.mr(id)}/notes`;
     await this.request('POST', path, { body: text });
+  }
+
+  /** A diff discussion per comment (on the merge request's latest diff), then the summary as a note. */
+  async postReview(id: string, r: { summary: string; comments: PostedComment[]; head: string }): Promise<{ inline: number }> {
+    const refused: PostedComment[] = [];
+    if (r.comments.length) {
+      const mr = await this.request<GlMergeRequest & { diff_refs?: { base_sha: string; start_sha: string; head_sha: string } }>('GET', this.mr(id));
+      const refs = mr.diff_refs;
+      for (const c of r.comments) {
+        try {
+          if (!refs) {
+            throw new Error('no diff');
+          }
+          await this.request('POST', `${this.mr(id)}/discussions`, {
+            body: c.body,
+            position: { position_type: 'text', base_sha: refs.base_sha, start_sha: refs.start_sha, head_sha: refs.head_sha, new_path: c.path, old_path: c.path, new_line: c.line },
+          });
+        } catch {
+          refused.push(c);
+        }
+      }
+    }
+    await this.commentPullRequest(id, foldComments(r.summary, refused));
+    return { inline: r.comments.length - refused.length };
   }
 
   async resolveThread(id: string, threadId: string, resolved: boolean): Promise<void> {

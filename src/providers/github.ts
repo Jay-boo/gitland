@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { foldComments, PostedComment } from '../review/preReview.pure';
 import { AuthError, CreatePullRequestOptions, Provider, PullRequest, Ticket, TicketDetails, PullRequestDetails, PipelineJob, PipelineRun, ReviewVote } from './types';
 
 export const GITHUB_SCOPES = ['repo'];
@@ -353,6 +354,26 @@ export class GitHubProvider implements Provider {
 
   async commentPullRequest(id: string, text: string): Promise<void> {
     await this.request('POST', `/repos/${this.owner}/${this.repo}/issues/${encodeURIComponent(id)}/comments`, { body: text });
+  }
+
+  /** One review (event COMMENT: allowed on your own pull request) with the comments on their lines. */
+  async postReview(id: string, r: { summary: string; comments: PostedComment[]; head: string }): Promise<{ inline: number }> {
+    const url = `/repos/${this.owner}/${this.repo}/pulls/${encodeURIComponent(id)}/reviews`;
+    if (r.comments.length) {
+      try {
+        await this.request('POST', url, {
+          commit_id: r.head,
+          event: 'COMMENT',
+          body: r.summary,
+          comments: r.comments.map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: c.body })),
+        });
+        return { inline: r.comments.length };
+      } catch {
+        // A line GitHub does not take (commit no longer in the pull request…): everything in the summary.
+      }
+    }
+    await this.request('POST', url, { event: 'COMMENT', body: foldComments(r.summary, r.comments) });
+    return { inline: 0 };
   }
 
   async updatePullRequest(

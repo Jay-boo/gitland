@@ -7,7 +7,7 @@
   const { markdown } = window.gitlandRich;
   const page = /** @type {HTMLElement} */ (document.getElementById('page'));
   /** AI review of the pull request (media/review.js): kept across the page's redraws. */
-  const review = /** @type {any} */ (window).glReview.create({ vscode, request: () => ({ type: 'aiReview' }) });
+  const review = /** @type {any} */ (window).glReview.create({ vscode, request: () => ({ type: 'aiReview' }), canPost: () => !!(last && last.can && last.can.postReview) });
 
 
   const REVIEW = {
