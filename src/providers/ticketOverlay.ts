@@ -11,7 +11,7 @@ export type TicketBackend = Pick<
 /** Host members that are forwarded as they are (optional ones stay undefined when the host has none). */
 const HOST = [
   'listPullRequests', 'getPullRequestDetails', 'pipelineRuns', 'rerunPipeline', 'cancelPipeline', 'pipelineJobs', 'pipelineLog',
-  'votePullRequest', 'requestMyReview', 'commentPullRequest', 'resolveThread', 'updatePullRequest', 'avatarFor',
+  'votePullRequest', 'requestMyReview', 'commentPullRequest', 'resolveThread', 'postReview', 'updatePullRequest', 'avatarFor',
   'commitUrl', 'branchUrl', 'pullRequestUrl', 'releaseUrl', 'createRelease',
 ] as const;
 

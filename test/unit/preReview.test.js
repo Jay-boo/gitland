@@ -1,7 +1,7 @@
 // Pre-review of a branch (src/review/preReview.pure.ts).
 const test = require('node:test');
 const assert = require('node:assert');
-const { splitDiff, quickChecks, budgetDiff, acceptanceCriteria, parseReview } = require('../../out/unit/preReview.js');
+const { splitDiff, quickChecks, budgetDiff, acceptanceCriteria, parseReview, commentableLines, reviewComments, foldComments } = require('../../out/unit/preReview.js');
 
 const patch = [
   'diff --git a/src/app.ts b/src/app.ts',
@@ -192,4 +192,45 @@ test('matchCriteria keeps the ticket order and shows the ones without a verdict'
     { status: 'missing', text: 'Works offline too', reason: 'no cache' },
     { status: 'unclear', text: 'Sends an email', reason: 'No verdict from the AI.' },
   ]);
+});
+
+test('commentableLines: the new file lines inside the hunks (added and context)', () => {
+  const lines = commentableLines(patch);
+  assert.deepStrictEqual([...lines.get('src/app.ts')], [10, 11, 12, 13]);
+  assert.deepStrictEqual([...lines.get('tests/app.test.js')], [1, 2]);
+});
+
+test('reviewComments: on the line when it is in the diff, else in the summary with the criteria', () => {
+  const commentable = commentableLines(patch);
+  const r = reviewComments(
+    {
+      findings: [
+        { severity: 'issue', path: 'src/app.ts', line: 11, message: 'Logs the secret.', inDiff: true },
+        { severity: 'warn', path: 'src/app.ts', line: 80, message: 'Not in the diff.', inDiff: true },
+        { severity: 'note', path: 'src/app.ts', line: undefined, message: 'No line.', inDiff: true },
+      ],
+      quick: [{ path: 'tests/app.test.js', line: 1, rule: 'focused-test', text: "it.only('runs', () => {});" }],
+      criteria: [{ status: 'missing', text: 'Sends an email', reason: 'no mailer' }],
+      ticket: { label: '#12' },
+    },
+    commentable,
+  );
+  assert.deepStrictEqual(
+    r.comments.map((c) => [c.path, c.line]),
+    [['src/app.ts', 11], ['tests/app.test.js', 1]],
+  );
+  assert.match(r.comments[0].body, /Issue\*\*: Logs the secret\./);
+  assert.match(r.summary, /4 findings \(1 issue\), 2 on the lines\./);
+  assert.match(r.summary, /Not in the diff\. — `src\/app\.ts:80`/);
+  assert.match(r.summary, /No line\. — `src\/app\.ts`/);
+  assert.match(r.summary, /\*\*Ticket #12\*\*: 0\/1 acceptance criteria covered\n- ❌ Sends an email — no mailer/);
+});
+
+test('foldComments: refused inline comments join the summary', () => {
+  const refused = [{ path: 'a.ts', line: 3, body: 'Bad.' }];
+  const empty = reviewComments({ findings: [], quick: [], criteria: [] }, new Map()).summary;
+  assert.match(foldComments(empty, refused), /\*\*Findings\*\*\n- Bad\. — `a\.ts:3`\n\n<sub>/);
+  const withList = '### X\n\n**Findings**\n- Old\n\n<sub>s</sub>';
+  assert.strictEqual(foldComments(withList, refused), '### X\n\n**Findings**\n- Bad. — `a.ts:3`\n- Old\n\n<sub>s</sub>');
+  assert.strictEqual(foldComments(withList, []), withList);
 });

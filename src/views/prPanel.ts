@@ -15,7 +15,8 @@ import { ComparePanel } from './comparePanel';
 import { TicketPanel } from './ticketPanel';
 import { capture } from '../devCapture';
 import { closesHostWorkItems, ticketPrefix } from '../providers/ticketPrefix.pure';
-import { preReview } from '../review/preReview';
+import { preReview, PreReviewResult } from '../review/preReview';
+import { commentableLines, reviewComments } from '../review/preReview.pure';
 import { openReviewFile, ReviewSession } from '../review/reviewSession';
 
 type Message =
@@ -30,7 +31,7 @@ type Message =
   | { type: 'comment'; text: string; threadId?: string }
   | { type: 'resolve'; threadId: string; resolved: boolean }
   | { type: 'publish' | 'abandon' | 'complete' }
-  | { type: 'aiReview' | 'stopReview' }
+  | { type: 'aiReview' | 'stopReview' | 'postReview' }
   | { type: 'openAt'; path: string; line?: number };
 
 /** A pull request in an editor tab: description, reviewers and votes, work items, commits, discussion. */
@@ -42,6 +43,8 @@ export class PrPanel {
   private tour?: TourResult & { head: string };
   private details?: PullRequestDetails;
   private readonly reviews = new ReviewSession((m) => this.post(m));
+  /** The last review that finished, with the commits it read: what "Post to PR" sends. */
+  private lastReview?: { result: PreReviewResult; base: string; head: string; posted?: boolean };
 
   static show(context: vscode.ExtensionContext, repos: RepoManager, avatars: AvatarService, id: string): void {
     const open = PrPanel.panels.get(id);
@@ -103,7 +106,7 @@ export class PrPanel {
         details: d,
         current,
         prefix: ticketPrefix(provider),
-        can: { vote: !!provider.votePullRequest, requestReview: !!provider.requestMyReview, comment: !!provider.commentPullRequest, resolve: !!provider.resolveThread, update: !!provider.updatePullRequest, kind: provider.kind },
+        can: { vote: !!provider.votePullRequest, requestReview: !!provider.requestMyReview, comment: !!provider.commentPullRequest, postReview: !!provider.postReview, resolve: !!provider.resolveThread, update: !!provider.updatePullRequest, kind: provider.kind },
       });
       provider
         .pipelineRuns?.({ prId: this.id, max: 20 })
@@ -280,18 +283,49 @@ export class PrPanel {
       if (!provider) {
         throw new Error('No Azure DevOps, GitHub or GitLab remote for this repository.');
       }
+      this.lastReview = undefined;
       const remote = (await repo.defaultRemote()) ?? 'origin';
       await repo.exec(['fetch', remote, d.pr.sourceBranch, d.pr.targetBranch]).catch(() => undefined);
-      const head = `${remote}/${d.pr.sourceBranch}`;
-      if (!(await repo.exec(['rev-parse', '--verify', '--quiet', head]).catch(() => '')).trim()) {
+      const sha = async (ref: string) => (await repo.exec(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).catch(() => '')).trim();
+      // Commits, not branch names: the comments are posted on what was read, even if the branch moves meanwhile.
+      const head = await sha(`${remote}/${d.pr.sourceBranch}`);
+      if (!head) {
         throw new Error(`${d.pr.sourceBranch} is not on ${remote} (a pull request from a fork?): check it out to review it.`);
       }
+      const base = (await sha(`${remote}/${d.pr.targetBranch}`)) || `${remote}/${d.pr.targetBranch}`;
       const first = d.workItems[0];
       const ticket = first
         ? { id: first.id, title: (await provider.getTicket(first.id).catch(() => undefined))?.title, prefix: ticketPrefix(provider) }
         : undefined;
-      return preReview(repo, provider, { base: `${remote}/${d.pr.targetBranch}`, head, source: d.pr.sourceBranch, target: d.pr.targetBranch, ticket }, onUpdate, token);
+      const result = await preReview(repo, provider, { base, head, source: d.pr.sourceBranch, target: d.pr.targetBranch, ticket }, onUpdate, token);
+      if (!token.isCancellationRequested) {
+        this.lastReview = { result, base, head };
+      }
+      return result;
     });
+  }
+
+  /**
+   * The last review in the pull request's comments: each finding on its line when the line is in the
+   * diff, the rest and the ticket's criteria in one summary comment.
+   */
+  private async postReview(repo: Repo): Promise<void> {
+    const last = this.lastReview;
+    if (!last) {
+      throw new Error('Run the review first.');
+    }
+    if (last.posted) {
+      throw new Error('This review is already in the pull request.');
+    }
+    const provider = await getProvider(repo, this.context.secrets);
+    if (!provider?.postReview) {
+      throw new Error('Posting comments is not available for this host.');
+    }
+    const patch = await repo.exec(['-c', 'core.quotePath=false', 'diff', '-M', '-D', '--no-color', '--no-ext-diff', '--no-relative', '--src-prefix=a/', '--dst-prefix=b/', `${last.base}...${last.head}`]);
+    const { comments, summary } = reviewComments(last.result, commentableLines(patch));
+    const { inline } = await provider.postReview(this.id, { summary, comments, head: last.head });
+    last.posted = true;
+    vscode.window.setStatusBarMessage(`Gitland: review posted on ${this.details?.pr.label ?? `PR ${this.id}`}${inline ? ` (${inline} on the lines)` : ''}`, 4000);
   }
 
   private async onMessage(m: Message): Promise<void> {
@@ -340,6 +374,18 @@ export class PrPanel {
           return;
         case 'stopReview':
           this.reviews.stop();
+          return;
+        case 'postReview':
+          if (repo) {
+            try {
+              await this.postReview(repo);
+              this.post({ type: 'reviewPosted' });
+              await this.load();
+            } catch (e) {
+              this.post({ type: 'reviewPosted', error: errorMessage(e) });
+              throw e;
+            }
+          }
           return;
         case 'openAt':
           if (d && repo) {
